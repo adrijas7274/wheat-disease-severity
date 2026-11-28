@@ -3,7 +3,7 @@
 // Messages out: {type:"progress", loaded, total} | {type:"ready", ...diag} | {type:"photo", id, retake, failed}
 //               | {type:"result", id, ...} | {type:"error", message}
 import * as ort from "../ort/ort.wasm.min.mjs";
-import { analysePhoto, finishAnalysis, computeMs } from "./pipeline.js";
+import { analysePhoto, finishAnalysis, computeMs, failedSides } from "./pipeline.js";
 import { createRuntime } from "./models.js";
 
 let policy = null;
@@ -68,11 +68,12 @@ async function photo(msg) {
   state = st;
   if (st.stopped) {
     const r = st.result;
-    postMessage({ type: "photo", id: msg.id, retake: true, failed: r.failed, computeMs: computeMs(r.timing),
+    postMessage({ type: "photo", id: msg.id, retake: true, failed: r.failed, sides: failedSides(r.failed, r.features, policy.gate_ranges),
+                  computeMs: computeMs(r.timing),
                   width: r.image.width, height: r.image.height });
   } else {
     postMessage({ type: "photo", id: msg.id, retake: false, failed: [], width: st.img.width, height: st.img.height,
-                  stage1Ms: st.t.encoder - st.t.start });
+                  stage1Ms: (st.t.photo_check ?? st.t.encoder) - st.t.start });
   }
 }
 
@@ -84,7 +85,7 @@ async function tap(msg) {
   const t = r.timing;
   postMessage({
     type: "result", id: msg.id, action: r.action, severity: r.severity, level: r.level, decision: r.decision,
-    uncertainty: r.uncertainty, failed: r.failed, width: r.image.width, height: r.image.height,
+    uncertainty: r.uncertainty, photoDisagreement: r.photoDisagreement, credible: r.credible, failed: r.failed, sides: failedSides(r.failed, r.features, policy.gate_ranges), width: r.image.width, height: r.image.height,
     leaf: r.leaf, lesion: r.lesion, computeMs: computeMs(t),
     ms: { gate: t.gate - t.start, region: t.region - t.gate, encoder: t.encoder - t.region, decoder: t.decoder - t.tap,
           colour: t.end - t.decoder },

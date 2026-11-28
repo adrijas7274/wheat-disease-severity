@@ -5,10 +5,12 @@ import * as i18n from "./i18n.js";
 import * as speech from "./speech.js";
 import * as camera from "./camera.js";
 import * as history from "./history.js";
-import { adviceFor, outcomeFor } from "./advice.js";
+import * as field from "./field.js";
+import { adviceFor, cardFor } from "./advice.js";
+import { threeLevel } from "./pipeline.js";
 
 const $ = (id) => document.getElementById(id);
-const SCREENS = ["s-lang", "s-howto", "s-home", "s-camera", "s-disease", "s-tap", "s-result", "s-history", "s-about"];
+const SCREENS = ["s-lang", "s-howto", "s-home", "s-camera", "s-disease", "s-tap", "s-result", "s-history", "s-fields", "s-field", "s-about"];
 const HOWTO_SEEN = "wheat-app-howto-seen";
 const LEVELS = ["none", "low", "medium", "high"];
 
@@ -30,12 +32,16 @@ const ICONS = {
   treat_urgently: '<svg viewBox="0 0 24 24"><path d="M6 9h6v12H6zM7 9V6h4v3M11 6h3"/><path d="M18 4v10M18 18v1"/></svg>',
   retake: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M15 13a3 3 0 1 1-1-2.2M15 9.5V11h-1.5"/></svg>',
   consult: '<svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.5"/><path d="M3 20c0-4 3-6.5 6-6.5s6 2.5 6 6.5"/><path d="M17 8.5a2.5 2.5 0 1 1 3 2.4c-.6.2-1 .7-1 1.3V13M19 16v.5"/></svg>',
+  // provisional: several leaves (scan more)
+  provisional: '<svg viewBox="0 0 24 24"><path d="M4 20C4 11 9 6 16 5c0 8-4 13-12 15z"/><path d="M11 21c0-6 3-10 9-11 0 6-3 10-9 11z"/></svg>',
 };
+const TIER_COLOUR = { reliable: "no_action", provisional: "provisional", unreliable: "consult", retake: "retake", none_found: "no_action" };
 const REASONS = { sharpness: "r_blurred", noise: "r_noisy", luma: "r_exposure", clip_high: "r_bright", clip_low: "r_dark",
-                  blockiness: "r_compressed", min_side: "r_small" };
+                  blockiness: "r_compressed", min_side: "r_small", cast: "r_cast" };
 
 const app = { worker: null, ready: false, photoId: 0, photo: null, bitmap: null, disease: null, click: null,
-              gate: null, result: null, diag: {}, speakText: "", stack: [], view: "disease", savedId: 0 };
+              gate: null, result: null, diag: {}, speakText: "", stack: [], view: "disease", savedId: 0,
+              fs: null /* open field scan (Part C) */ };
 
 // ------------------------------------------------------------------------------------------------ navigation
 
@@ -73,6 +79,9 @@ function applyStrings() {
   // re-render even while hidden (the language picker covers them), so they are in the new language on return
   if (app.result && app.bitmap) renderResult();
   renderHistory();
+  renderFieldBanner();
+  renderFields();
+  if (app.fieldId) renderField(app.fieldId);
 }
 
 function buildLanguages() {
@@ -142,7 +151,7 @@ function onWorker(m) {
     if (m.id !== app.photoId) return;
     app.gate = m;
     if (m.retake) {
-      app.result = { action: "retake", failed: m.failed, computeMs: m.computeMs };
+      app.result = { action: "retake", failed: m.failed, sides: m.sides, computeMs: m.computeMs };
       app.diag.lastComputeMs = m.computeMs;
       showResult();
     } else {
@@ -151,7 +160,9 @@ function onWorker(m) {
   } else if (m.type === "result") {
     if (m.id !== app.photoId) return;
     app.result = m;
-    Object.assign(app.diag, { lastComputeMs: m.computeMs, lastStepsMs: m.ms });
+    Object.assign(app.diag, { lastComputeMs: m.computeMs, lastStepsMs: m.ms,
+                              last: { severity: m.severity, uncertainty: m.uncertainty, tap: app.click, photo: [app.photo?.width, app.photo?.height] } });
+    globalThis.__wheatLast = app.diag.last; // read by the browser tests
     highlightLeaf(m).then(showResult);
   } else if (m.type === "error") {
     fail(m.message);
@@ -220,6 +231,8 @@ async function usePhoto(bitmap, blob) {
   const msg = { type: "photo", id: app.photoId, width: bitmap.width, height: bitmap.height, data: rgbOf(bitmap).buffer };
   app.photo = { width: msg.width, height: msg.height };
   if (app.ready) sendPhoto(msg); else app.queued = msg;
+  // field scan (Part C): the 2nd and later leaves keep the disease chosen for the first leaf
+  if (app.fs && app.fs.disease) { app.disease = app.fs.disease; show("s-disease"); return showTap(); }
   show("s-disease");
 }
 
@@ -411,54 +424,77 @@ function renderOptions(products) {
 
 function renderResult() {
   const r = app.result;
+  // Phase 10 Part A (post hoc): tier from the same uncertainty score; the main card shows the vision result
+  // (severity, range, level) and ONE action; products only in the collapsed panel, only for reliable results
+  const tl = threeLevel(r, app.policy);
+  r.tier = tl.tier;
   const adv = adviceFor(r, app.disease, app.advice);
-  const o = outcomeFor(r, adv);
-  $("card").style.setProperty("--oc", `var(--o-${o})`);
-  $("cardIcon").innerHTML = ICONS[o];
-  const msg = adv.action === "ask_expert" ? i18n.t(adv.noRegistered ? "act_no_registered" : "out_consult")
-    : i18n.t(o === "retake" ? "out_retake" : o === "consult" ? "out_consult" : `out_${o}`);
+  const level = tl.tier === "reliable" ? r.level : null;
+  const card = cardFor(tl, level, r.sides);
+  $("card").style.setProperty("--oc", `var(--o-${card.colour})`);
+  $("card").style.setProperty("--tc", `var(--o-${TIER_COLOUR[tl.tier]})`);
+  $("cardIcon").innerHTML = ICONS[card.icon];
+  const msg = i18n.t(card.msg);
   $("cardMsg").textContent = msg;
-  const level = adv.level ? i18n.t(`lvl_${adv.level}`) : "";
-  $("cardLevel").textContent = level;
-  $("cardLevel").hidden = !level;
-  const answered = r.action === "answer";
-  $("gaugeBox").hidden = !answered;
-  $("levelScale").hidden = !answered;
+  const tierText = tl.tier === "retake" || tl.tier === "none_found" ? "" : i18n.t(`tier_${tl.tier}`);
+  $("tierBadge").textContent = tierText;
+  $("tierBadge").hidden = !tierText;
+
+  const shown = tl.tier === "reliable" || tl.tier === "provisional";
+  $("gaugeBox").hidden = !shown;
+  $("levelScale").hidden = tl.tier !== "reliable";
   let sev = "";
-  if (answered) {
-    sev = i18n.t("severity", { pct: i18n.num(r.severity, 1) });
-    $("gaugePct").textContent = `${i18n.num(r.severity, 1)}%`;
+  let rangeText = "";
+  if (shown) {
+    const [lo, hi] = tl.range;
+    rangeText = i18n.t("sev_range", { lo: i18n.num(lo, 0), hi: i18n.num(hi, 0) });
     const c = 2 * Math.PI * 84;
+    $("gauge").classList.toggle("provisional", tl.tier === "provisional");
+    const band = $("gaugeRange");
+    band.style.strokeDasharray = `0 ${(c * lo) / 100} ${(c * (hi - lo)) / 100} ${c}`;
     const arc = $("gaugeArc");
     arc.style.strokeDasharray = `0 ${c}`;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      arc.style.strokeDasharray = `${(c * Math.min(100, r.severity)) / 100} ${c}`;
-    }));
-    renderLevelScale(adv.level);
+    if (tl.tier === "reliable") {
+      sev = i18n.t("severity", { pct: i18n.num(r.severity, 1) });
+      $("gaugePct").textContent = `${i18n.num(r.severity, 1)}%`;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        arc.style.strokeDasharray = `${(c * Math.min(100, r.severity)) / 100} ${c}`;
+      }));
+      renderLevelScale(level);
+    } else {
+      $("gaugePct").textContent = `${i18n.num(lo, 0)}–${i18n.num(hi, 0)}%`;
+    }
   }
   $("cardSev").textContent = sev;
   $("cardSev").hidden = !sev;
+  $("cardRange").textContent = rangeText ? `${rangeText} ${i18n.t("range_note")}` : "";
+  $("cardRange").hidden = !rangeText;
   let reasons = [];
   if (r.action === "retake") reasons = [...new Set(r.failed.map((f) => REASONS[f] || "r_unsure"))].map((k) => i18n.t(k));
   else if (r.action === "retake_no_leaf") reasons = [i18n.t("r_no_leaf")];
-  else if (r.action === "consult") reasons = [i18n.t("r_unsure")];
+  else if (tl.tier === "unreliable") reasons = [i18n.t("r_unsure")];
   $("cardReason").textContent = reasons.join(" ");
   $("cardReason").hidden = !reasons.length;
   $("noVoice").hidden = true;
   $("viewToggle").hidden = !r.leaf;
-  const said = [level, msg, sev, ...reasons];
-  // treatment details only when adviceFor() returned products (answered photo, spraying level, registered product)
+  const said = [tierText, sev, rangeText, ...reasons, msg];
+  // product details: only when adviceFor() returned products (reliable, answered, spraying level, registered product),
+  // collapsed by default; read aloud only when the farmer has opened the panel
   const has = adv.products && adv.products.length > 0;
-  $("advice").hidden = !has;
+  const panel = $("advice");
+  panel.hidden = !has;
+  panel.open = false;
+  app.productSpeech = [];
   if (has) {
     $("advWarn").hidden = !adv.warning;
-    said.push(i18n.t("adv_title"), i18n.t("adv_options"), ...renderOptions(adv.products), i18n.t("adv_label"));
-    if (adv.warning) said.push(i18n.t("adv_unverified"));
+    app.productSpeech = [i18n.t("prod_panel"), ...(adv.warning ? [i18n.t("adv_unverified")] : []), i18n.t("adv_options"),
+                         ...renderOptions(adv.products), i18n.t("adv_label")];
   }
   said.push(i18n.t("kcc"));
   app.speakText = said.filter(Boolean).join(". ");
   drawOverlay(r);
-  saveToHistory(r, adv, o);
+  saveToHistory(r, tl, card);
+  renderFieldBox(r, tl);
 }
 
 function setView(v) {
@@ -506,17 +542,20 @@ function showResult() {
 }
 
 async function onSpeak() {
-  const ok = await speech.speak(app.speakText, i18n.current().tts);
+  const extra = $("advice").open ? app.productSpeech : [];
+  const ok = await speech.speak([app.speakText, ...extra].filter(Boolean).join(". "), i18n.current().tts);
   $("noVoice").hidden = ok;
 }
 
 // ------------------------------------------------------------------------------------------------ history
 
-function saveToHistory(r, adv, outcome) {
-  if (app.savedId === app.photoId || r.action === "retake" || r.action === "retake_no_leaf") return;
+function saveToHistory(r, tl, card) {
+  if (app.savedId === app.photoId || tl.tier === "retake") return;
   app.savedId = app.photoId;
-  history.add({ t: Date.now(), disease: app.disease, severity: r.action === "answer" ? r.severity : null,
-                level: adv.level, outcome, thumb: history.thumbnail(app.bitmap) });
+  // severity only for reliable results (the trend chart uses those); provisional keeps its range
+  history.add({ t: Date.now(), disease: app.disease, severity: tl.tier === "reliable" ? r.severity : null,
+                level: tl.tier === "reliable" ? r.level : null, tier: tl.tier, range: tl.range, outcome: card.colour,
+                icon: card.icon, thumb: history.thumbnail(app.bitmap) });
 }
 
 function renderHistory() {
@@ -535,8 +574,9 @@ function renderHistory() {
     li.querySelector("b").textContent = i18n.t(DISEASE_KEY[e.disease] || "d_stripe_rust");
     li.querySelector(".meta span").textContent = fmt.format(new Date(e.t));
     const chip = li.querySelector(".chip");
-    chip.innerHTML = ICONS[e.outcome] || "";
-    chip.append(e.severity !== null ? `${i18n.num(e.severity, 1)}%` : "–");
+    chip.innerHTML = ICONS[e.icon || e.outcome] || "";
+    chip.append(e.severity !== null ? `${i18n.num(e.severity, 1)}%`
+      : e.range ? `${i18n.num(e.range[0], 0)}–${i18n.num(e.range[1], 0)}%` : "–");
     ul.appendChild(li);
   }
   // trend of the most recent disease: one bar per answered scan, oldest first, with the level lines
@@ -554,6 +594,133 @@ function renderHistory() {
     box.innerHTML = `<h4></h4><svg viewBox="0 0 ${W} ${H}" role="img">${lines}${bars}</svg>`;
     box.querySelector("h4").textContent = i18n.t(DISEASE_KEY[pts[0].disease]);
   }
+}
+
+// ------------------------------------------------------------------------------------------------ fields (Part C)
+// Phase 10 Part C (POST HOC): a field scan counts a fixed 5 leaves (POST-TEST CHANGE 2026-11-28; adaptive sampling
+// was dropped after the simulation, no accuracy claim; src/mobile/field_scan.py app_*). Actions are PLACEHOLDERS.
+// f_uncertain is kept only for scans saved by the earlier adaptive version.
+
+const FIELD_MSG = { monitor: "f_monitor", scan_again: "f_again", contact_kvk: "f_contact", uncertain_contact_kvk: "f_uncertain" };
+
+function fieldSummaryText(s) {
+  if (!s.range) return "";                          // scan saved by the earlier adaptive version
+  return i18n.t("f_summary", { k: i18n.num(s.diseased, 0), n: i18n.num(s.n, 0), med: i18n.num(s.median, 1),
+                               lo: i18n.num(s.range[0], 1), hi: i18n.num(s.range[1], 1) });
+}
+
+function renderFieldBox(r, tl) {
+  const box = $("fieldBox");
+  box.hidden = !app.fs;
+  if (!app.fs) return;
+  const fs = app.fs;
+  if (fs.countedId !== app.photoId) {             // count each photo once, even when the result is re-rendered
+    fs.countedId = app.photoId;
+    fs.disease = fs.disease || app.disease;
+    const e = field.leafEntry(tl, r.severity);
+    fs.lastCounted = !!e;
+    fs.scans += 1;
+    if (e) fs.leaves.push(e);
+  }
+  const s = field.summary(fs.leaves);
+  const step = field.nextStep(s, app.policy.severity_thresholds);
+  $("fxName").textContent = fs.name;
+  $("fxLeaf").hidden = fs.lastCounted;
+  $("fxProgress").textContent = i18n.t("f_progress", { n: i18n.num(fs.leaves.length, 0), min: i18n.num(field.RULE.n_leaves, 0) });
+  $("fxSummary").textContent = s ? fieldSummaryText(s) : "";
+  $("fxSummary").hidden = !s;
+  const ready = !!s && s.n >= field.RULE.n_leaves;
+  $("fxAction").textContent = ready ? i18n.t(FIELD_MSG[step]) : "";
+  $("fxAction").hidden = !ready;
+  $("fxNext").hidden = ready;
+  $("fxFinish").disabled = !ready;
+  if (ready) app.speakText += `. ${fs.name}. ${fieldSummaryText(s)}. ${i18n.t(FIELD_MSG[step])}`;
+}
+
+function renderFieldBanner() {
+  const fs = app.fs;
+  $("fieldBanner").hidden = !fs;
+  if (!fs) return;
+  $("fbName").textContent = fs.name;
+  $("fbProgress").textContent = i18n.t("f_progress", { n: i18n.num(fs.leaves.length, 0), min: i18n.num(field.RULE.n_leaves, 0) });
+  $("fbFinish").disabled = fs.leaves.length < field.RULE.n_leaves;
+}
+
+function startFieldScan(id) {
+  const f = field.getField(id);
+  if (!f) return;
+  app.fs = { fieldId: id, name: f.name, disease: null, leaves: [], scans: 0, countedId: null, lastCounted: true };
+  renderFieldBanner();
+  show("s-home");
+}
+
+function finishFieldScan() {
+  const fs = app.fs;
+  if (!fs) return;
+  const s = field.summary(fs.leaves);
+  if (s && s.n >= field.RULE.n_leaves) {
+    field.addScan(fs.fieldId, { t: Date.now(), disease: fs.disease, summary: s, scans: fs.scans,
+                                action: field.nextStep(s, app.policy.severity_thresholds) });
+  }
+  const id = fs.fieldId;
+  app.fs = null;
+  renderFieldBanner();
+  show("s-home");
+  renderField(id);
+  show("s-field");
+}
+
+function renderFields() {
+  const ul = $("fieldList");
+  ul.textContent = "";
+  for (const f of field.load()) {
+    const li = document.createElement("li");
+    li.className = "histItem fieldItem";
+    li.innerHTML = '<div class="meta"><b></b><small></small><span></span></div>';
+    li.querySelector("b").textContent = f.name;
+    li.querySelector("small").textContent = [f.variety, f.sowing].filter(Boolean).join(" · ");
+    const last = f.scans[0];
+    li.querySelector("span").textContent = last ? fieldSummaryText(last.summary) : "";
+    li.onclick = () => { renderField(f.id); show("s-field"); };
+    ul.appendChild(li);
+  }
+}
+
+function renderField(id) {
+  const f = field.getField(id);
+  if (!f) return;
+  app.fieldId = id;
+  $("fdName").textContent = f.name;
+  $("fdMeta").textContent = [f.variety, f.sowing].filter(Boolean).join(" · ");
+  const ul = $("fdScans");
+  ul.textContent = "";
+  $("fdEmpty").hidden = f.scans.length > 0;
+  const fmt = new Intl.DateTimeFormat(i18n.current().code, { dateStyle: "medium" });
+  const signed = (x, d) => `${x >= 0 ? "+" : ""}${i18n.num(x, d)}`;
+  f.scans.forEach((sc, i) => {
+    const li = document.createElement("li");
+    li.className = "histItem";
+    li.innerHTML = '<div class="meta"><b></b><span></span><small></small><small></small></div>';
+    li.querySelector("b").textContent = `${fmt.format(new Date(sc.t))} · ${i18n.t(DISEASE_KEY[sc.disease] || "d_stripe_rust")}`;
+    li.querySelector("span").textContent = fieldSummaryText(sc.summary);
+    const [act, chg] = li.querySelectorAll("small");
+    act.textContent = i18n.t(FIELD_MSG[sc.action] || "f_uncertain");
+    // change since the previous scan of the same disease in this field (only for complete scans >= 1 day apart)
+    const prev = f.scans.slice(i + 1).find((q) => q.disease === sc.disease);
+    const pr = prev ? field.progression(prev.summary, sc.summary, (sc.t - prev.t) / 86400000) : null;
+    chg.textContent = pr ? i18n.t("f_change", { days: i18n.num(pr.days, 0), chg: signed(pr.change, 1), rate: signed(pr.per_day, 2) }) : "";
+    chg.hidden = !pr;
+    ul.appendChild(li);
+  });
+}
+
+function onAddField(e) {
+  e.preventDefault();
+  const name = $("ffName").value.trim();
+  if (!name) return;
+  field.addField({ name, variety: $("ffVariety").value, sowing: $("ffSowing").value });
+  $("fieldForm").reset();
+  renderFields();
 }
 
 // ------------------------------------------------------------------------------------------------ about
@@ -647,10 +814,17 @@ async function main() {
   $("howtoSpeak").onclick = () => speech.speak(["howto", "step1", "step2", "step3"].map((k) => i18n.t(k)).join(". "), i18n.current().tts);
   $("historyBtn").onclick = () => { renderHistory(); show("s-history"); };
   $("histClear").onclick = () => { if (confirm(`${i18n.t("hist_clear")}?`)) { history.clear(); renderHistory(); } };
-  $("again").onclick = () => { speech.stop(); show("s-home"); };
+  $("again").onclick = () => { speech.stop(); renderFieldBanner(); show("s-home"); };
   $("speak").onclick = onSpeak;
   $("viewPhoto").onclick = () => setView("photo");
   $("viewDisease").onclick = () => setView("disease");
+  $("fieldsBtn").onclick = () => { renderFields(); show("s-fields"); };
+  $("fieldForm").onsubmit = onAddField;
+  $("fdStart").onclick = () => startFieldScan(app.fieldId);
+  $("fdRemove").onclick = () => { if (confirm(`${i18n.t("hist_clear")}?`)) { field.removeField(app.fieldId); renderFields(); show("s-fields"); } };
+  $("fxNext").onclick = () => { speech.stop(); renderFieldBanner(); show("s-home"); openCamera(); };
+  $("fxFinish").onclick = () => { speech.stop(); finishFieldScan(); };
+  $("fbFinish").onclick = finishFieldScan;
   $("aboutBtn").onclick = () => { $("diag").textContent = diagText(); show("s-about"); };
   $("aboutBack").onclick = back;
   $("voiceCheck").onclick = onVoiceCheck;

@@ -382,3 +382,25 @@ Results: `report/tables/robustness.md`. In addition to the points above:
 - **The combined chain is not the worst case** (it flips fewer decisions than
   noise alone). The reason was not tested.
 - **The automatic click is part of the measurement** on test images.
+
+## Phase 10 reliability additions (post hoc, 2026-11-24 to 2026-11-28)
+
+- **Everything is post hoc.** All of it was decided after final-v1 was frozen; gold was not used.
+- **Tap consensus:**
+  - v1 failed on test: card changes 12% → 30%.
+  - v2 was designed after that and evaluated on the same test records, so its result (12% → 6%) is not an
+    independent check.
+  - v2 makes 44% of cards provisional, against 25% before.
+- **Colour-cast check:** about 40% of level-5 casts still pass. Leaf rust photos are sent back most often (11%
+  clean). The casts are synthetic.
+- **Stage A:**
+  - It does not reduce false spray-side advice on healthy leaves (Bangladesh 1.4, Mendeley 0.7, JIC 1.9 per 100,
+    before and after).
+  - It costs 28 of 877 JIC diseased detections, mostly mildew and septoria.
+  - The negatives come from a single healthy-leaf source.
+- **Field scan:**
+  - Adaptive sampling saved no scans in the simulation.
+  - The app's fixed 5-leaf scan and its three actions were chosen after the simulation and are not evaluated.
+  - The simulation models sampling error only, not real fields or farmers' choice of leaves.
+- **Simulated taps.** Tap jitter is simulated; no real farmers' taps were recorded.
+

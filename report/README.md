@@ -90,7 +90,18 @@ source.
 | `leaf_finders.md` | MobileSAM vs EfficientSAM-Ti vs GrabCut against SAM 2 (tuning images only) | `python -m src.mobile.compare_leaf_finders` | – |
 | `mobile_parity.md` | browser / Python mobile / final-v1 agreement on 121 test images | `python -m src.mobile.parity prepare`, `node app/parity/run_parity.mjs data/mobile_parity`, `python -m src.mobile.parity compare` | – |
 | `advice_sources.md`, `advice_review.csv` | CIBRC label claims, conversions, expert review sheet | `python -m src.mobile.build_advice` | **unverified** |
-| `translation_review.csv`, `translation_review_howto.md` | 84 phrases × 22 languages for native-speaker review | `python -m src.mobile.review_sheet` | machine drafts |
+| `translation_review.csv`, `translation_review_howto.md` | 96 phrases × 22 languages for native-speaker review | `python -m src.mobile.review_sheet` | machine drafts |
+
+### Phase 10: reliability and field assessment (all post hoc, after `final-v1`; gold not used)
+
+| table | shows | produced by | status |
+|---|---|---|---|
+| `three_level.md` | Part A: reliable / provisional / unreliable output vs final-v1 (referral rate, flips, wrong-side advice, range coverage) on test | `python -m src.uncertainty.three_level` (tiers fitted on val; tag `phase10a-prereg` before the run) | **post hoc** |
+| `tap_consensus.md` | Part A2 v1: tap consensus on simulated tap jitter (failed: card changes 12% → 30%) | `python -m src.mobile.tap_consensus` (tag `phase10a2-prereg`) | **post hoc**, not shipped |
+| `tap_consensus_v2.md` | Part A2 v2: photo-level consensus check (card changes 12% → 6%, provisional 25% → 44%) | `python -m src.mobile.tap_consensus_v2` (tag `phase10a2v2-prereg`) | **post hoc**, test reused |
+| `colour_cast.md` | Part B: colour-cast check (retakes, catch by level, wrong-side advice) | `python -m src.uncertainty.colour_cast_eval` (tag `phase10b-cast-prereg`) | **post hoc** |
+| `stage_a.md`, `stage_a_near_duplicates.md` | Part B: Stage A "disease present?" check (false spray-side advice on healthy leaves unchanged) | `python -m src.uncertainty.stage_a neardup / fit / test` (tag `phase10b-stagea-prereg`) | **post hoc**, negative result |
+| `field_scan.md` | Part C: adaptive vs fixed field sampling (SIMULATION; adaptive saves no scans) | `python -m src.mobile.field_scan simulate --split test` | **post hoc**, negative result |
 
 ## Figures (`figures/`)
 
@@ -112,5 +123,7 @@ source.
 | `leaf_finders/` | phone leaf finders vs SAM 2 | `python -m src.mobile.compare_leaf_finders` |
 | `demo/` | demo GIF and retake screenshot (JIC photos, CC BY 4.0) | made for the public release (LOG 2026-11-22/23) |
 | `app/` | app screenshots (Pixel 5 emulation); `app/mockups/` the three design directions | `python app/parity/ui_test.py` |
+| `app/three_level/` | Phase 10 Part A result card per tier (reliable, provisional, unreliable, retake, a colour-cast miss) and the old final-v1 card (`00_`) | `python app/parity/ui_three_level.py` |
+| `app/field_scan/` | Part C field-scan walk-through (fixed 5-leaf scan, field history, Hindi) on the demo photo | `python app/parity/ui_field_scan.py` |
 
 Figures containing PlantSeg images are CC BY-NC 4.0 derivatives: see `figures/ATTRIBUTION.md`.

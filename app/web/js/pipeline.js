@@ -207,6 +207,74 @@ export function gateFeatures(img, policy) {
   };
 }
 
+/** np.quantile (linear interpolation) of a Float64Array; sorts a copy. */
+export function quantiles(values, qs) {
+  const v = Float64Array.from(values).sort(), n = v.length;
+  return qs.map((q) => {
+    const pos = q * (n - 1), lo = Math.floor(pos), hi = Math.min(n - 1, lo + 1);
+    return v[lo] + (v[hi] - v[lo]) * (pos - lo);
+  });
+}
+
+/**
+ * Phase 10 Part B (POST HOC): src.uncertainty.colour_cast.features on the gate's small photo (linear light).
+ * Returns the 12 statistics in colour_cast.NAMES order as an object.
+ */
+export function castFeatures(img, policy) {
+  const { width: w, height: h } = img;
+  const scale = policy.gate_long_side / Math.max(h, w);
+  const small = scale < 1 ? resizeArea(img, Math.max(1, pyRound(w * scale)), Math.max(1, pyRound(h * scale))) : img;
+  const W = small.width, H = small.height, n = W * H, d = small.data, cc = policy.colour_cast;
+  const lut = new Float64Array(256);
+  for (let i = 0; i < 256; i++) lut[i] = Math.pow(i / 255, policy.gate_gamma);
+  const R = new Float64Array(n), G = new Float64Array(n), B = new Float64Array(n), ok = new Uint8Array(n);
+  let nok = 0;
+  for (let i = 0; i < n; i++) {
+    R[i] = lut[d[3 * i]]; G[i] = lut[d[3 * i + 1]]; B[i] = lut[d[3 * i + 2]];
+    const m = Math.max(R[i], G[i], B[i]);
+    if (m < cc.clip && m > cc.dark) { ok[i] = 1; nok++; }
+  }
+  if (nok < 100) { ok.fill(1); nok = n; }
+  const eps = cc.eps, lr = new Float64Array(nok), lb = new Float64Array(nok), luma = new Float64Array(nok);
+  let k = 0, sr = 0, sg = 0, sb = 0;
+  for (let i = 0; i < n; i++) if (ok[i]) {
+    lr[k] = Math.log((R[i] + eps) / (G[i] + eps)); lb[k] = Math.log((B[i] + eps) / (G[i] + eps));
+    luma[k] = 0.2126 * R[i] + 0.7152 * G[i] + 0.0722 * B[i];
+    sr += R[i]; sg += G[i]; sb += B[i]; k++;
+  }
+  const ratio = (x, y, m) => Math.log((x / m + eps) / (y / m + eps));
+  const [top] = quantiles(luma, [0.95]);
+  let tr = 0, tg = 0, tb = 0, tn = 0;
+  k = 0;
+  for (let i = 0; i < n; i++) if (ok[i]) {
+    if (luma[k] >= top) { tr += R[i]; tg += G[i]; tb += B[i]; tn++; }
+    k++;
+  }
+  // gradients over the whole small photo, (H-1) x (W-1) positions (as in Python: not masked)
+  let gr = 0, gg = 0, gb = 0, gn = 0;
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+    const i = y * W + x;
+    const g = (c) => Math.abs(c[i + 1] - c[i]) + Math.abs(c[i + W] - c[i]);
+    gr += g(R); gg += g(G); gb += g(B); gn++;
+  }
+  const qr = quantiles(lr, [0.05, 0.5, 0.95]), qb = quantiles(lb, [0.05, 0.5, 0.95]);
+  const vals = [ratio(sr, sg, nok), ratio(sb, sg, nok), ratio(tr, tg, tn), ratio(tb, tg, tn),
+    ratio(gr, gg, gn), ratio(gb, gg, gn), ...qr, ...qb];
+  return Object.fromEntries(cc.names.map((nm, j) => [nm, vals[j]]));
+}
+
+/** Probability of a colour cast: the exported MLP (colour_cast.probability). */
+export function castProbability(feats, cc) {
+  const z = cc.names.map((nm, j) => (feats[nm] - cc.mean[j]) / cc.scale[j]);
+  let out = cc.b2;
+  for (let u = 0; u < cc.w1.length; u++) {
+    let a = cc.b1[u];
+    for (let j = 0; j < z.length; j++) a += cc.w1[u][j] * z[j];
+    if (a > 0) out += cc.w2[u] * a;
+  }
+  return 1 / (1 + Math.exp(-out));
+}
+
 /** src.uncertainty.quality_gate.blockiness (full resolution). */
 export function blockiness(img, block = 8) {
   const { width: W, height: H } = img, g = gray(img);
@@ -236,6 +304,11 @@ export function failedChecks(feats, ranges) {
   return out;
 }
 
+/** Phase 10 (post hoc): failed checks with the side of the exposure check (luma_low / luma_high), for the wording. */
+export function failedSides(failed, feats, ranges) {
+  return failed.map((n) => (n === "luma" ? (feats.luma < ranges.luma[0] ? "luma_low" : "luma_high") : n));
+}
+
 // -------------------------------------------------------------------------------------------------- region
 
 /** final-v1 SegFormer input: long side to 512 (INTER_LINEAR), centre padding with 0, ImageNet normalisation. */
@@ -259,12 +332,13 @@ export function segformerInput(img, policy) {
 /** Region mask at the photo's size from the 1x2xSxS logits (argmax, crop the padding, nearest resize). */
 export function regionFromLogits(logits, info, width, height) {
   const { size: S, top, left, nw, nh } = info, plane = S * S;
-  const small = new Uint8Array(nw * nh);
+  const small = new Uint8Array(nw * nh), prob = new Float32Array(nw * nh);
   for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
     const i = (y + top) * S + x + left;
     small[y * nw + x] = logits[plane + i] > logits[i] ? 1 : 0;
+    prob[y * nw + x] = 1 / (1 + Math.exp(logits[i] - logits[plane + i]));
   }
-  return { region: resizeNearest(small, nw, nh, width, height), small, smallW: nw, smallH: nh };
+  return { region: resizeNearest(small, nw, nh, width, height), small, prob, smallW: nw, smallH: nh };
 }
 
 // ---------------------------------------------------------------------------------------------------- leaf
@@ -443,6 +517,36 @@ export function decideAction(failed, score, threshold, severity) {
   return "answer";
 }
 
+/**
+ * Phase 10 Part A (POST HOC, after final-v1): three-level output, src.uncertainty.three_level.new_output.
+ * Uses the same uncertainty score as final-v1 (photometric spread); `action` (final-v1) is kept for parity.
+ *   reliable     score <= t1: number + range + one action (monitor at none/low, contact KVK at medium/high)
+ *   provisional  t1 < score <= t2: range only + "scan more leaves"
+ *   unreliable   score > t2 or no estimate: no number, contact KVK / Kisan Call Centre
+ * A failed gate or no leaf at the tap gives "retake" (in the app the no-leaf case is a framing problem).
+ */
+export function threeLevel(result, policy) {
+  const t = policy.three_level;
+  if (result.action === "retake") return { tier: "retake", action: "retake_natural_light", range: null };
+  if (result.action === "retake_no_leaf") return { tier: "retake", action: "tap_middle", range: null };
+  const s = result.uncertainty;
+  const sev = result.severity;
+  if (sev === null || sev === undefined || !Number.isFinite(sev) || !Number.isFinite(s) || s > t.t2) {
+    return { tier: "unreliable", action: "contact_kvk", range: null };
+  }
+  // Phase 10 A2-v2 (POST HOC, second attempt): one whole-photo check, D at the automatic click > photo_e caps
+  // the tier at provisional. There is no per-tap D rule and no "tap the middle" from D.
+  const tc = policy.tap_consensus, D = result.photoDisagreement;
+  if (result.credible === false) return { tier: "none_found", action: "no_clear_disease", range: null };
+  let tier = s <= t.t1 ? "reliable" : "provisional";
+  if (tc && D !== null && D !== undefined && D > tc.photo_e) tier = "provisional";
+  const h = t.half_width[tier];
+  const range = [Math.max(0, sev - h), Math.min(100, sev + h)];
+  if (tier === "provisional") return { tier, action: "scan_more_leaves", range };
+  const spray = result.level === "medium" || result.level === "high";
+  return { tier, action: spray ? "contact_kvk" : "monitor", range };
+}
+
 // --------------------------------------------------------------------------------------- full pipeline
 
 /**
@@ -455,7 +559,7 @@ export function decideAction(failed, score, threshold, severity) {
 export async function analyse(photo, disease, click, runtime, policy, opts = {}) {
   const st = await analysePhoto(photo, runtime, policy, opts);
   if (st.stopped) return st.result;
-  return finishAnalysis(st, disease, click, runtime, policy);
+  return finishAnalysis(st, disease, click, runtime, policy, opts);
 }
 
 /**
@@ -468,6 +572,11 @@ export async function analysePhoto(photo, runtime, policy, opts = {}) {
   const img = capLongSide(photo, policy.max_long_side);
   const features = { ...gateFeatures(img, policy), blockiness: blockiness(img, policy.jpeg_block) };
   const failed = failedChecks(features, policy.gate_ranges);
+  // Phase 10 Part B (POST HOC): colour-cast check (retake, never correct); opts.finalV1 leaves it out (parity)
+  if (policy.colour_cast && !opts.finalV1) {
+    features.cast_p = castProbability(castFeatures(img, policy), policy.colour_cast);
+    if (features.cast_p > policy.colour_cast.threshold && !failed.includes("cast")) failed.push("cast");
+  }
   t.gate = Date.now();
   if (failed.length && opts.stopAtRetake) {
     t.end = t.gate;
@@ -475,22 +584,139 @@ export async function analysePhoto(photo, runtime, policy, opts = {}) {
   }
   const info = segformerInput(img, policy);
   const logits = await runtime.region(info.tensor);
-  const { region } = regionFromLogits(logits, info, img.width, img.height);
+  const { region, small, prob, smallW, smallH } = regionFromLogits(logits, info, img.width, img.height);
   t.region = Date.now();
   const li = leafInput(img, policy);
   const emb = await runtime.leafEncoder(li.tensor, li.w, li.h);
   t.encoder = Date.now();
-  return { stopped: false, photo, img, features, failed, region, li, emb, t };
+  // Phase 10 A2-v2 (POST HOC): the photo-level disagreement at the automatic click, computed before the tap
+  let autoTap = null, photoDisagreement = null;
+  if (policy.tap_consensus && !opts.finalV1) {
+    autoTap = autoClick(small, smallW, smallH, img.width, img.height);
+    const leaves = [];
+    for (const p of consensusPoints(autoTap, img.width, img.height, policy.tap_consensus.consensus_radius)) {
+      leaves.push(await leafAt(p, img, li, emb, runtime, policy));
+    }
+    photoDisagreement = majorityLeaf(leaves).disagreement;
+    t.photo_check = Date.now();
+  }
+  return { stopped: false, photo, img, features, failed, region, prob, smallW, smallH, li, emb, autoTap, photoDisagreement, t };
 }
 
-/** Stage 2, after the tap: leaf decoder, colour rule, uncertainty, action. `click` is in the original photo's pixels. */
-export async function finishAnalysis(st, disease, click, runtime, policy) {
+// --------------------------------------------------------------------------------------- Phase 4 automatic click
+
+/**
+ * src.severity.auto_click.click_from_region: deepest point (exact Euclidean distance transform, image border
+ * padded as background) of the largest 8-connected predicted component; ties go to the first component and the
+ * first pixel in row-major order. Returns [x, y] in the (capped) photo's pixels; the photo centre if no region.
+ */
+export function autoClick(small, w, h, width, height) {
+  const n = w * h, labels = new Int32Array(n);
+  let best = 0, bestArea = 0, next = 0;
+  const stack = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!small[i] || labels[i]) continue;
+    const lab = ++next;
+    let top = 0, area = 0;
+    stack[top++] = i; labels[i] = lab;
+    while (top) {
+      const k = stack[--top]; area++;
+      const x = k % w, y = (k - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const j = yy * w + xx;
+        if (small[j] && !labels[j]) { labels[j] = lab; stack[top++] = j; }
+      }
+    }
+    if (area > bestArea) { bestArea = area; best = lab; }
+  }
+  if (!best) return [Math.floor(width / 2), Math.floor(height / 2)];
+  const d2 = squaredEdt((k) => labels[k] === best, w, h);
+  let arg = 0;
+  for (let i = 1; i < n; i++) if (d2[i] > d2[arg]) arg = i;
+  const x = arg % w, y = (arg - x) / w;
+  return [Math.min(width - 1, Math.floor((x + 0.5) * width / w)), Math.min(height - 1, Math.floor((y + 0.5) * height / h))];
+}
+
+/** Exact squared Euclidean distance to the nearest background pixel (outside the image counts as background). */
+function squaredEdt(inside, w, h) {
+  const INF = 1e20, W = w + 2, H = h + 2, f = new Float64Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ix = x - 1, iy = y - 1;
+    f[y * W + x] = ix >= 0 && iy >= 0 && ix < w && iy < h && inside(iy * w + ix) ? INF : 0;
+  }
+  const line = (get, set, len) => {
+    const v = new Int32Array(len), z = new Float64Array(len + 1), g = new Float64Array(len);
+    for (let q = 0; q < len; q++) g[q] = get(q);
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) { k--; s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; set(q, (q - v[k]) * (q - v[k]) + g[v[k]]); }
+  };
+  for (let x = 0; x < W; x++) line((q) => f[q * W + x], (q, val) => { f[q * W + x] = val; }, H);
+  for (let y = 0; y < H; y++) line((q) => f[y * W + q], (q, val) => { f[y * W + q] = val; }, W);
+  const out = new Float64Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = f[(y + 1) * W + x + 1];
+  return out;
+}
+
+// --------------------------------------------------------------------------------------- Phase 10 A2 tap consensus
+
+const clipPoint = (x, y, w, h) => [Math.min(w - 1, Math.max(0, pyRound(x))), Math.min(h - 1, Math.max(0, pyRound(y)))];
+
+/** src.mobile.tap_jitter.consensus_points: the tap, then 4 points at `radius` x short side (right, down, left, up). */
+export function consensusPoints(tap, w, h, radius) {
+  const d = radius * Math.min(w, h);
+  return [tap, ...[[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dx, dy]) => clipPoint(tap[0] + dx * d, tap[1] + dy * d, w, h))];
+}
+
+/** Majority leaf (strictly more than half) and D = 1 - mean IoU with it (tap_jitter.majority / disagreement). */
+export function majorityLeaf(masks) {
+  const n = masks[0].length, vote = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    let c = 0;
+    for (const m of masks) c += m[i];
+    vote[i] = 2 * c > masks.length ? 1 : 0;
+  }
+  let sum = 0;
+  for (const m of masks) {
+    let inter = 0, uni = 0;
+    for (let i = 0; i < n; i++) { inter += m[i] & vote[i]; uni += m[i] | vote[i]; }
+    sum += uni ? inter / uni : 1;
+  }
+  return { vote, disagreement: 1 - sum / masks.length };
+}
+
+async function leafAt(c, img, li, emb, runtime, policy) {
+  const dec = await runtime.leafDecoder(emb, [c[0] * li.scale, c[1] * li.scale], [li.h, li.w]);
+  return leafFromDecoder(dec.logits, dec.scores, li, img.width, img.height, policy).leaf;
+}
+
+/**
+ * Stage 2, after the tap: leaf decoder, colour rule, uncertainty, action. `click` is in the original photo's pixels.
+ * With policy.tap_consensus (Phase 10 A2, POST HOC) the leaf is the majority of 5 decoder calls around the tap and
+ * `disagreement` is returned; opts.finalV1 keeps the single-point final-v1 leaf (parity runs).
+ */
+export async function finishAnalysis(st, disease, click, runtime, policy, opts = {}) {
   const { photo, img, features, failed, region, li, emb } = st;
   const t = { ...st.t, tap: Date.now() };
   const s = img.height / photo.height;
   const c = [pyRound(click[0] * s), pyRound(click[1] * s)];
-  const dec = await runtime.leafDecoder(emb, [c[0] * li.scale, c[1] * li.scale], [li.h, li.w]);
-  const { leaf } = leafFromDecoder(dec.logits, dec.scores, li, img.width, img.height, policy);
+  let leaf, disagreement = null;
+  if (policy.tap_consensus && !opts.finalV1) {
+    const leaves = [];
+    for (const p of consensusPoints(c, img.width, img.height, policy.tap_consensus.consensus_radius)) {
+      leaves.push(await leafAt(p, img, li, emb, runtime, policy));
+    }
+    ({ vote: leaf, disagreement } = majorityLeaf(leaves));
+  } else {
+    leaf = await leafAt(c, img, li, emb, runtime, policy);
+  }
   t.decoder = Date.now();
   const group = policy.disease_groups[disease];
   const r = severityAndSpread(img, region, leaf, group, policy);
@@ -498,13 +724,57 @@ export async function finishAnalysis(st, disease, click, runtime, policy) {
   const level = severity !== null ? severityLevel(severity, policy.severity_thresholds) : null;
   const decision = level ? policy.decision_mapping[level] : null;
   const action = decideAction(failed, r.spread, policy.uncertainty_threshold, severity);
+  let credible = null;
+  if (policy.stage_a && !opts.finalV1) {
+    const f = stageAFeatures(img, leaf, region, st.prob, st.smallW, st.smallH, severity, r.spread, policy);
+    credible = stageAProbability(f, group, policy.stage_a) > policy.stage_a.threshold;
+  }
   t.end = Date.now();
-  return { action, severity, level, decision, uncertainty: r.spread, failed, features, click: c,
+  return { action, severity, level, decision, uncertainty: r.spread, disagreement, photoDisagreement: st.photoDisagreement ?? null,
+           autoTap: st.autoTap ?? null, credible, failed, features, click: c,
            region, leaf, lesion: r.lesion, image: img, timing: t };
+}
+
+// --------------------------------------------------------------------------------------- Phase 10 B Stage A
+
+/** src.mobile.field_records.stage_a_features (without leaf_share, which Stage A does not use). */
+export function stageAFeatures(img, leaf, region, prob, smallW, smallH, severity, sprd, policy) {
+  const n = img.width * img.height;
+  let nl = 0, inter = 0, green = 0, yellow = 0, sat = 0, val = 0;
+  const d = img.data;
+  for (let i = 0; i < n; i++) {
+    if (!leaf[i]) continue;
+    nl++;
+    if (region[i]) inter++;
+    const hsv = hsvPixel(d[3 * i], d[3 * i + 1], d[3 * i + 2]);
+    if (inRange(hsv, policy.green_hsv)) green++;
+    if (inRange(hsv, policy.yellow_hsv)) yellow++;
+    sat += hsv[1]; val += hsv[2];
+  }
+  const small = resizeNearest(leaf, img.width, img.height, smallW, smallH);
+  const ps = [];
+  for (let i = 0; i < small.length; i++) if (small[i]) ps.push(prob[i]);
+  if (!ps.length) ps.push(0);
+  const sev = severity !== null && Number.isFinite(severity) ? severity : 0;
+  const m = Math.max(nl, 1);
+  return {
+    region_in_leaf: nl ? inter / nl : 0, prob_mean: ps.reduce((a, b) => a + b, 0) / ps.length, prob_p90: quantiles(ps, [0.9])[0],
+    severity: sev, log_severity: Math.log1p(sev), spread: Number.isFinite(sprd) ? sprd : 0,
+    green_share: nl ? green / m : 0, yellow_share: nl ? yellow / m : 0, sat_mean: nl ? sat / m / 255 : 0, val_mean: nl ? val / m / 255 : 0,
+  };
+}
+
+/** Stage A probability (src.uncertainty.stage_a.probability): logistic regression on features + group one-hot. */
+export function stageAProbability(feats, group, sa) {
+  const x = [...sa.features.map((f) => feats[f]), ...sa.groups.map((g) => (g === group ? 1 : 0))];
+  let z = sa.intercept;
+  for (let j = 0; j < x.length; j++) z += sa.coef[j] * (x[j] - sa.mean[j]) / sa.scale[j];
+  return 1 / (1 + Math.exp(-z));
 }
 
 /** Compute time of one photo (the 10 s rule): stage 1 plus stage 2, without the time the farmer spends choosing. */
 export function computeMs(t) {
   if (t.tap === undefined) return t.end - t.start;
-  return (t.encoder - t.start) + (t.end - t.tap);
+  // A2-v2: the photo-level consensus runs after the encoder, before the tap, and counts as compute time
+  return ((t.photo_check ?? t.encoder) - t.start) + (t.end - t.tap);
 }

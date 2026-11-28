@@ -26,7 +26,7 @@ const out = fs.createWriteStream(path.join(dir, "js_results.jsonl"));
 for (const r of rows) {
   const data = new Uint8Array(fs.readFileSync(path.join(dir, "inputs", `${r.i}.rgb`)));
   const photo = { width: r.w, height: r.h, data };
-  const res = await analyse(photo, r.disease, r.click, runtime, policy);
+  const res = await analyse(photo, r.disease, r.click, runtime, policy, { finalV1: true });
   fs.writeFileSync(path.join(dir, "js_masks", `${r.i}_region.bin`), res.region);
   fs.writeFileSync(path.join(dir, "js_masks", `${r.i}_leaf.bin`), res.leaf);
   const t = res.timing;

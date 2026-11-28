@@ -1,0 +1,36 @@
+# Phase 10 Part A2-v2: tap consensus with ONE whole-photo disagreement check (POST HOC, after final-v1).
+# SECOND post-hoc attempt; the test set is REUSED (A2 v1, tag phase10a2-prereg, failed on test: card changes
+# across taps 12% -> 30%). Adrija, 2026-11-26: one redesign attempt only, no further attempts whatever the result.
+# Written BEFORE any v2 number was computed on val or test. Fitted on VALIDATION only.
+name: phase10_tap_consensus_v2
+post_hoc: true
+attempt: 2
+
+val_run: experiments/20261124_223502_tap_jitter_val      # same records as v1 (no new runs)
+test_run: experiments/20261125_101502_tap_jitter_test    # same records as v1 (test set reused)
+three_level: demo/three_level_policy.json                # Part A tiers (t1, t2, ranges), unchanged
+
+# Leaf: the consensus leaf at the user's tap (majority of the tap + 4 points at 2% of the short side), as v1.
+# No per-tap D rule.
+# Whole-photo check: D_photo = the consensus disagreement at the AUTOMATIC click (Phase 4 rule on the app's
+# SegFormer region). It depends only on the photo, so it is the same for every tap on that photo.
+# D_photo > e: the card is at most "provisional" (range + scan more leaves).
+# "Tap the middle" is NOT used: a photo-level signal does not change when the farmer taps again, so it would
+# ask for a retap that cannot help.
+# e = the smallest val D_photo such that the user taps on images with D_photo > e are >= tail_unreliable_share
+#     tap-unreliable (consensus estimate more than unreliable_shift points from the consensus auto-click estimate),
+#     i.e. the same recipe as v1's d1.
+unreliable_shift: 3.64
+tail_unreliable_share: 0.20
+
+# Wrong-side advice (decided before val): per 100 gate-passed user taps, a numbered card (monitor / contact KVK)
+# whose treatment side (none-low vs medium-high) differs from that of the reference estimate. Reference = the
+# single-point estimate at the automatic click (the frozen Phase 4 click and leaf rule), the same for all methods.
+
+# Ship rule (Adrija, decided before val): the app uses v2 only if, ON VAL,
+#   card_change(v2) < card_change(no consensus, Part A tiers)        (share of images whose card changes across taps)
+#   and wrong_side(v2) <= wrong_side(no consensus)
+# otherwise the app reverts to no consensus (one decoder call at the tap, Part A tiers).
+# Test is run once whatever the val outcome, and reported as is.
+
+n_bootstrap: 1000

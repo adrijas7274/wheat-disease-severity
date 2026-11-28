@@ -1,0 +1,7 @@
+{
+ "tag": "phase10a2 (post hoc, after final-v1)",
+ "source_run": "experiments/20261125_100122_tap_consensus_fit",
+ "consensus_radius": 0.02,
+ "d1": 0.14173398132013248,
+ "d2": 0.3776458989520965
+}

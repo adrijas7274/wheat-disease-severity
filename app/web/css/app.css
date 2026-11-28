@@ -168,6 +168,9 @@ h3 { font-size: var(--fs-lead); margin: 0; }
 .gauge .track { stroke: #ECE5CF; stroke-width: 18; }
 .gauge .arc { stroke: var(--oc); stroke-width: 18; stroke-linecap: round; transition: stroke-dasharray .9s var(--ease); }
 .gauge .tick { stroke: var(--ink); stroke-width: 2.5; }
+.gauge .range { stroke: var(--oc); stroke-opacity: .32; stroke-width: 18; stroke-dasharray: 0 999; }
+.gauge.provisional .range { stroke-opacity: .85; }
+.gauge.provisional .arc { visibility: hidden; }
 .gaugeNum { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .gaugeNum b { font-size: var(--fs-display); line-height: 1; }
 .gaugeNum small { font-size: var(--fs-small); color: var(--muted); }
@@ -183,6 +186,17 @@ h3 { font-size: var(--fs-lead); margin: 0; }
 .cardLevel { margin: 0; font-size: var(--fs-h2); font-weight: 900; color: var(--oc); }
 .cardMsg { margin: 0; font-size: var(--fs-lead); font-weight: 700; }
 .cardSev, .cardReason { margin: 0; font-size: var(--fs-body); }
+.cardRange { margin: 0; font-size: var(--fs-small); color: var(--muted); }
+.secHead { margin: 0; align-self: flex-start; font-size: var(--fs-small); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.tierBadge { margin: 0; padding: 4px 14px; border-radius: var(--r-pill); background: var(--tc, var(--oc)); color: #fff; font-weight: 700; font-size: var(--fs-body); }
+.todo { display: flex; flex-direction: column; gap: var(--s2); width: 100%; border-top: 2px solid var(--line); padding-top: var(--s3); }
+.advice summary { display: flex; align-items: center; gap: var(--s2); min-height: 48px; cursor: pointer; font-weight: 700; font-size: var(--fs-body); }
+.advice summary svg { width: 24px; height: 24px; flex: none; }
+.advice summary { list-style: none; }
+.advice summary::-webkit-details-marker { display: none; }
+.advice summary::after { content: "▾"; margin-inline-start: auto; font-size: 22px; transition: transform .2s; }
+.advice[open] summary::after { transform: rotate(180deg); }
+.advice:not([open]) { gap: 0; }
 .cardTools { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: center; align-items: center; width: 100%; }
 .cardTools .btn { width: auto; min-height: 52px; font-size: var(--fs-body); padding: 0 var(--s4); }
 .speak { background: var(--oc); border-color: var(--oc); color: #fff; }
@@ -230,3 +244,19 @@ h3 { font-size: var(--fs-lead); margin: 0; }
 .lv-low { --fg-l: var(--o-monitor); --bg-l: #E4EEF8; }
 .lv-medium { --fg-l: var(--o-treat); --bg-l: #F8EBE0; }
 .lv-high { --fg-l: var(--o-treat_urgently); --bg-l: #F8E6E5; }
+
+/* Phase 10 Part C (post hoc): field scan */
+.fieldBanner { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.fieldBanner p { margin: 0; display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.fieldBanner svg, .fieldBox .secHead svg { width: 24px; height: 24px; }
+.fieldBox { display: grid; gap: var(--s3); }
+.fieldBox p { margin: 0; }
+.fieldBox .secHead { display: flex; align-items: center; gap: var(--s2); }
+.fieldForm { display: grid; gap: var(--s3); }
+.fieldForm h3 { margin: 0; }
+.fieldForm label { display: grid; gap: var(--s1); font-weight: 600; }
+.fieldForm input { min-height: 52px; font: inherit; padding: 0 var(--s3); border: 2px solid var(--line); border-radius: var(--r-md); background: var(--card); color: var(--ink); }
+.fieldItem { cursor: pointer; }
+.fieldItem .meta small { display: block; color: var(--muted); font-size: var(--fs-small); }
+#fdScans .meta span, #fdScans .meta small { display: block; }
+#fdScans .meta small { color: var(--muted); font-size: var(--fs-small); }

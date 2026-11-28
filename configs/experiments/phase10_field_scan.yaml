@@ -1,0 +1,54 @@
+# Phase 10 Part C: multi-leaf field scan, adaptive sampling and history (POST HOC, after final-v1; Adrija 2026-11-24).
+# Written BEFORE any simulation number. Rules are fixed here; the simulation is checked on val and reported on test
+# (clearly labelled as a SIMULATION). Levels, actions and the spray boundary are PLACEHOLDERS. Gold is not used.
+name: phase10_field_scan
+post_hoc: true
+
+records: experiments/20261125_101944_field_records   # per-photo app records (automatic click = tap)
+
+# Per-leaf result = the shipped app card (gate + colour cast, Part A tiers, A2-v2 photo check, Stage A).
+#   reliable / provisional : counted, with the card's range (estimate +/- Part A half-width)
+#   no clear disease       : counted as severity 0, range [0, 0], not diseased
+#   retake / tap the middle / unreliable : NOT counted; the farmer scans another leaf (costs one scan)
+# A counted leaf is "diseased" if its level is not "none".
+
+# Field summary over the n counted leaves:
+#   incidence = diseased / n; median severity (healthy leaves count as 0); spread = IQR (25th-75th percentile)
+#   interval  = [lo_(k), hi_(n-k+1)] with lo/hi the leaves' range ends sorted separately and k the largest order
+#               index whose distribution-free coverage for the median is >= interval_coverage (k = 1 if none is).
+#   confident = the interval lies entirely on one side of the spray boundary (severity_thresholds.low_max).
+interval_coverage: 0.80
+
+# Adaptive sampling: start with min_leaves counted leaves; while not confident and n < max_leaves, ask for
+# `step` more leaves. Fixed sampling: always n leaves (3, 5, 10), decision = side of the median.
+min_leaves: 3
+step: 2
+max_leaves: 10
+max_scans: 20          # attempts (counted + not counted) before the field scan gives up
+fixed_sizes: [3, 5, 10]
+
+# Field action (placeholder): confident -> monitor / contact KVK by the median's side;
+# not confident at max_leaves -> "field result uncertain: contact KVK"; fewer than min_leaves counted -> retake.
+
+# Simulation (sampling error only, NOT error against expert ratings):
+#   field = disease d and incidence p; each scanned leaf is drawn with replacement, diseased from the PlantSeg
+#   pool of d (own colour rule) with probability p, else from the Bangladesh healthy pool (rule of d's group).
+#   truth  = the result of scanning every leaf: the mixture's weighted median of the counted leaves' estimates.
+#   metrics per (d, p): wrong-side field decision vs truth, |median - true median|, scans used, share uncertain.
+incidences: [0.25, 0.5, 0.75, 1.0]
+n_fields: 2000
+pools:
+  val: {diseased: plantseg_val, healthy: [bangladesh, val]}
+  test: {diseased: plantseg_test, healthy: [bangladesh, test]}
+
+# History: per field, scans saved with date; change since the last scan (points) and progression rate
+# (points per day) = difference of field medians / days between scans (shown only if both scans are confident
+# and at least 1 day apart).
+
+# POST-TEST CHANGE (Adrija, 2026-11-28; after the test simulation, which found adaptive sampling does not save scans
+# and is reported as a negative result). Not part of the rules above and NOT evaluated: no accuracy claim.
+# The app scans a fixed number of counted leaves and shows: "k of n leaves show disease", then the median severity
+# and the leaves' range (min-max). Action (PLACEHOLDER): median >= spray boundary -> contact KVK; median below but
+# some leaf >= boundary -> scan again in a few days; else monitor. History change shown for complete scans >= 1 day apart.
+app_rule:
+  n_leaves: 5

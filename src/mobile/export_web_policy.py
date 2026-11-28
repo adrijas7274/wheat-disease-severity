@@ -13,7 +13,9 @@ MODELS = {"region": "segformer_b0_int8.onnx", "leaf_encoder": "efficient_sam_vit
           "leaf_decoder": "efficient_sam_vitt_decoder_int8.onnx"}
 
 
-def build(config_path: str = "configs/config.yaml", policy_path: str = "demo/final_policy.json") -> dict:
+def build(config_path: str = "configs/config.yaml", policy_path: str = "demo/final_policy.json",
+          three_level_path: str = "demo/three_level_policy.json", tap_path: str = "demo/tap_policy_v2.json",
+          cast_path: str = "demo/cast_policy.json") -> dict:
     from src.data.severity_transforms import IMAGENET_MEAN, IMAGENET_STD
     from src.mobile.export_leaf_models import sha256
     from src.mobile.leaf_finders import SAM_SIZE
@@ -25,6 +27,11 @@ def build(config_path: str = "configs/config.yaml", policy_path: str = "demo/fin
 
     config = load_config(config_path)
     policy = json.loads(Path(policy_path).read_text(encoding="utf-8"))
+    three = json.loads(Path(three_level_path).read_text(encoding="utf-8"))
+    tap = json.loads(Path(tap_path).read_text(encoding="utf-8"))
+    cast = json.loads(Path(cast_path).read_text(encoding="utf-8"))
+    stage_a = json.loads(Path("demo/stage_a_policy.json").read_text(encoding="utf-8")) if Path("demo/stage_a_policy.json").exists() else None
+    from src.uncertainty import colour_cast as cc
     model_dir = OUT.parent / "models"
     return {
         "tag": "final-v1-mobile",
@@ -47,6 +54,16 @@ def build(config_path: str = "configs/config.yaml", policy_path: str = "demo/fin
         "uncertainty_threshold": policy["uncertainty_threshold"],
         "severity_thresholds": config["severity_thresholds"],
         "decision_mapping": config["decision_mapping"],
+        # Phase 10 Part A (POST HOC): three-level output from the same score; final-v1's action stays for parity
+        "three_level": {k: three[k] for k in ("tag", "t1", "t2", "half_width", "range_quantile")},
+        # Phase 10 A2-v2 / B (POST HOC): tap consensus with the photo-level check (only if v2 met the val ship rule;
+        # A2 v1's per-tap d1/d2 rule failed on test and is not shipped) and the colour-cast check;
+        # analyse(..., {finalV1: true}) leaves them out
+        **({"tap_consensus": {k: tap[k] for k in ("tag", "consensus_radius", "photo_e")}} if tap.get("ship") else {}),
+        "colour_cast": {k: cast[k] for k in ("tag", "names", "mean", "scale", "w1", "b1", "w2", "b2", "threshold")}
+                       | {"eps": cc.EPS, "dark": cc.DARK, "clip": cc.CLIP},
+        **({"stage_a": {k: stage_a[k] for k in ("tag", "features", "groups", "mean", "scale", "coef", "intercept", "threshold")}}
+           if stage_a else {}),
     }
 
 

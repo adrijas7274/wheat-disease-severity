@@ -1,0 +1,28 @@
+# Phase 10 Part A: three-level output (POST HOC, after final-v1; Adrija, 2026-11-24).
+# Written and committed BEFORE the single test evaluation. Everything is fitted on the VALIDATION split
+# (gate-passed corrupted photos, the same pool the frozen final-v1 threshold was fitted on). Gold is not used.
+# The pipeline, gate, uncertainty score (photometric TTA spread) and severity are final-v1, unchanged; only the
+# way the score is turned into an output changes.
+name: phase10_three_level
+post_hoc: true
+
+base_run: experiments/20261118_174507_phase6_abstention   # per-image records (severity, features, scores)
+v2_run: experiments/20261118_182200_phase6_v2             # frozen gate ranges, blockiness, thresholds (final-v1)
+policy_score: photometric
+old_coverage: "0.8"          # final-v1 answers up to this coverage among gate-passed photos (threshold 3.04)
+
+unreliable_shift: 3.64       # same definition as Phase 6: an estimate is unreliable if it moves > 3.64 points
+
+# Tier rule (fixed before any test result):
+#   reliable    score <= t1, where t1 is the largest val score whose reliable set has at most
+#               `reliable_max_unreliable_share` unreliable estimates;
+#   provisional t1 < score <= t2, where t2 = final-v1's frozen 90% coverage threshold (fitted on val in Phase 6 v2);
+#   unreliable  score > t2 (no number, no advice: contact KVK / Kisan Call Centre).
+reliable_max_unreliable_share: 0.20
+provisional_coverage: "0.9"
+
+# Range shown with the estimate: estimate +/- the `range_quantile` quantile of the val shift within the same tier.
+# It describes how far the estimate moved under phone-photo degradations, NOT the error against expert ratings.
+range_quantile: 0.8
+
+n_bootstrap: 1000

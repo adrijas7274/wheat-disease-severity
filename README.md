@@ -175,6 +175,18 @@ SegFormer-B0 exported to ONNX (fixed 512 × 512 input) and quantised with onnxru
   and uses the dynamic INT8 region model (see the next section). The full final-v1 demo pipeline takes about 2 s
   per photo on a laptop CPU.
 
+### 7. Post-hoc reliability additions (Phase 10; after `final-v1`, labelled post hoc)
+
+Draft: `report/draft/phase10_reliability.md`. Each rule was fixed on train/val before its single test run.
+
+| addition | test result | status |
+|---|---|---|
+| three-level card (reliable / provisional / unreliable) | referrals 11% → 6% (corrupted); wrong-side advice 5.1 → 4.0 per 100 | in the app |
+| tap consensus v2 | card changes across taps 12% → 6%; provisional cards 25% → 44% (test reused) | in the app |
+| colour-cast check | catches 49–60% of strong casts; 3% of clean photos sent back | in the app |
+| Stage A "disease present?" check | false spray-side advice on healthy leaves **unchanged** (JIC 1.9 → 1.9 per 100); 28 JIC detections lost | negative result; still in the app |
+| adaptive field sampling | saves no scans (11.4 vs 11.9 for fixed 10; simulation) | negative result; replaced by a fixed 5-leaf scan |
+
 ## The phone app (offline, 23 languages)
 
 A web app that also builds as an Android APK. It runs `final-v1-mobile` (SegFormer-B0 INT8 + EfficientSAM-Ti INT8)
@@ -203,7 +215,13 @@ on the phone, with no internet after the first load. Source: `app/`; design toke
     - the level shown on a None/Low/Medium/High scale, marked by an arrow, an outline and an icon as well as colour;
     - a before/after view of the marked disease;
     - read-out aloud, and a one-tap call to the Kisan Call Centre (1800-180-1551).
+  - The card has three levels: reliable (number, range and one action), provisional (range only) and
+    unreliable (no number). A photo-level tap check caps unsteady photos at provisional.
   - Scan history, kept on the phone only, with a trend chart per disease.
+  - **Field scan:** fields with name, variety and sowing date; a fixed 5-leaf scan. The summary shows
+    incidence first ("3 of 5 leaves show disease"), then the median severity and range, and one of three
+    placeholder actions: monitor, scan again in a few days, or contact KVK. The history shows the change
+    since the last scan. This rule was chosen after the field-sampling simulation and has no accuracy claim.
 - **Spray advice:**
   - Shown only when the photo passed the quality gate and the uncertainty check, and the level is medium or high.
   - Up to 3 CIBRC-registered products per disease, in no particular order, and only products whose official
@@ -278,6 +296,9 @@ on the phone, with no internet after the first load. Source: `app/`; design toke
   colour rule is run.
 - **Not measured on a real phone yet.** The mobile version runs in a phone browser and builds as an APK, but its
   speed and memory on a low-end phone are unmeasured. The APK is debug-signed, for testing only.
+- **Post-hoc Phase 10 additions.** All were designed after final-v1. The tap-consensus v2 test reused the test set
+  after v1 failed. Taps and fields are simulated. Stage A does not reduce false spray-side advice on healthy
+  leaves. Adaptive sampling saved no scans, and the fixed 5-leaf field scan that replaced it is not evaluated.
 - One region model and one training seed. External sets have image-level labels only.
 
 ## Run it yourself

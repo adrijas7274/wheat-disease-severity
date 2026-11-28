@@ -1,0 +1,7 @@
+{
+ "tag": "phase10a2v2 (post hoc, second attempt, after final-v1)",
+ "source_run": "experiments/20261126_122046_tap_consensus_v2_fit",
+ "consensus_radius": 0.02,
+ "photo_e": 0.11493802113341067,
+ "ship": true
+}

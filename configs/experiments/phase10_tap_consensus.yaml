@@ -1,0 +1,21 @@
+# Phase 10 Part A2: tap jitter and tap consensus (POST HOC, after final-v1; Adrija, 2026-11-24).
+# Written and committed (tag phase10a2-prereg) BEFORE the test records are computed. Fitted on VALIDATION only.
+# Pipeline: the app's mobile pipeline (src.mobile.pipeline_ref) with the leaf from the tap; Part A tiers unchanged.
+name: phase10_tap_consensus
+post_hoc: true
+
+val_run: experiments/20261124_223502_tap_jitter_val
+three_level: demo/three_level_policy.json      # Part A tiers (t1, t2, ranges), unchanged
+
+# A user-tap estimate is "tap-unreliable" if it differs from the same method's estimate at the automatic click by
+# more than this many points (the Phase 6 unreliable definition).
+unreliable_shift: 3.64
+
+# Rule on the consensus disagreement D (fixed before the test records):
+#   d1 = the smallest val D such that the val estimates with D > d1 are >= `tail_unreliable_share` tap-unreliable
+#        -> D > d1: at most "provisional" (range + scan more leaves)
+#   d2 = the `retap_quantile` quantile of val D -> D > d2: "tap the middle of the leaf" (no result)
+tail_unreliable_share: 0.20
+retap_quantile: 0.95
+
+n_bootstrap: 1000

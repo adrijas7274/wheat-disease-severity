@@ -29,6 +29,7 @@
   <symbol id="i-tap" viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 0 1 4 0v5l4 1a2 2 0 0 1 1.5 2.3L17.6 19a3 3 0 0 1-3 2H11a3 3 0 0 1-2.4-1.2L5 15a1.8 1.8 0 0 1 2.7-2.3L9 14"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
   <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-field" viewBox="0 0 24 24"><path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
   <symbol id="wheat" viewBox="0 0 120 120">
     <path d="M60 118V40" stroke="#8A6500" stroke-width="4" fill="none" stroke-linecap="round"/>
@@ -93,6 +94,11 @@
 
   <!-- home -->
   <section id="s-home" class="screen" hidden>
+    <!-- Phase 10 Part C (post hoc): an open field scan -->
+    <div id="fieldBanner" class="card fieldBanner" hidden>
+      <p><svg><use href="#i-field"/></svg><b id="fbName"></b> <span id="fbProgress"></span></p>
+      <button id="fbFinish" class="pill" type="button" data-t="f_finish"></button>
+    </div>
     <div class="hero">
       <svg class="art heroArt"><use href="#wheat"/></svg>
       <p class="heroSub" data-t="home_sub"></p>
@@ -101,6 +107,7 @@
     <input id="camera" type="file" accept="image/*" capture="environment" hidden>
     <label class="btn" for="gallery"><svg><use href="#i-gallery"/></svg><span data-t="choose_photo"></span></label>
     <input id="gallery" type="file" accept="image/*" hidden>
+    <button id="fieldsBtn" class="btn" type="button"><svg><use href="#i-field"/></svg><span data-t="f_scan"></span></button>
     <div class="row2">
       <button id="howtoBtn" class="btn gold" type="button"><svg><use href="#i-help"/></svg><span data-t="howto"></span></button>
       <button id="historyBtn" class="btn" type="button"><svg><use href="#i-history"/></svg><span data-t="my_scans"></span></button>
@@ -146,19 +153,26 @@
   <!-- result -->
   <section id="s-result" class="screen" hidden>
     <div id="card" class="card result">
+      <!-- Phase 10 Part A (post hoc): what the photo shows, separated from what to do -->
+      <h3 class="secHead" data-t="sec_photo"></h3>
+      <p id="tierBadge" class="tierBadge"></p>
       <div id="gaugeBox" class="gaugeBox">
         <svg id="gauge" class="gauge" viewBox="0 0 200 200" aria-hidden="true">
           <circle cx="100" cy="100" r="84" class="track"/>
+          <circle id="gaugeRange" cx="100" cy="100" r="84" class="range" transform="rotate(-90 100 100)"/>
           <circle id="gaugeArc" cx="100" cy="100" r="84" class="arc" transform="rotate(-90 100 100)"/>
           <g id="gaugeTicks"></g>
         </svg>
         <div class="gaugeNum"><b id="gaugePct"></b><small data-t="gauge_label"></small></div>
       </div>
       <ol id="levelScale" class="scale" aria-hidden="true"></ol>
-      <div class="verdict"><span id="cardIcon" class="cardIcon" aria-hidden="true"></span>
-        <div><p id="cardLevel" class="cardLevel" hidden></p><p id="cardMsg" class="cardMsg"></p></div></div>
       <p id="cardSev" class="cardSev" hidden></p>
+      <p id="cardRange" class="cardRange" hidden></p>
       <p id="cardReason" class="cardReason" hidden></p>
+      <div class="todo">
+        <h3 class="secHead" data-t="sec_todo"></h3>
+        <div class="verdict"><span id="cardIcon" class="cardIcon" aria-hidden="true"></span><p id="cardMsg" class="cardMsg"></p></div>
+      </div>
       <div class="cardTools">
         <div id="viewToggle" class="seg" role="group">
           <button id="viewPhoto" type="button" data-t="view_photo"></button>
@@ -170,13 +184,25 @@
     </div>
     <div class="stage"><canvas id="overlay"></canvas></div>
 
-    <div id="advice" class="card advice" hidden>
-      <h3><svg><use href="#i-spray"/></svg><span data-t="adv_title"></span></h3>
+    <!-- Phase 10 Part C (post hoc): field scan progress and summary -->
+    <div id="fieldBox" class="card fieldBox" hidden>
+      <h3 class="secHead"><svg><use href="#i-field"/></svg><span id="fxName"></span></h3>
+      <p id="fxLeaf" class="note" hidden data-t="f_not_counted"></p>
+      <p id="fxProgress"></p>
+      <p id="fxSummary" class="cardRange"></p>
+      <p id="fxAction" class="cardMsg"></p>
+      <div class="row2">
+        <button id="fxNext" class="btn primary" type="button"><svg><use href="#i-camera"/></svg><span data-t="f_next"></span></button>
+        <button id="fxFinish" class="btn" type="button"><svg><use href="#i-check"/></svg><span data-t="f_finish"></span></button>
+      </div>
+    </div>
+    <details id="advice" class="card advice" hidden>
+      <summary><svg><use href="#i-spray"/></svg><span data-t="prod_panel"></span></summary>
       <p id="advWarn" class="warnbox" hidden><svg><use href="#i-warn"/></svg><span data-t="adv_unverified"></span></p>
       <p class="note" data-t="adv_options"></p>
       <div id="advList" class="options"></div>
       <p class="note" data-t="adv_label"></p>
-    </div>
+    </details>
     <a id="callKcc" class="btn call" href="tel:18001801551">
       <svg><use href="#i-phone"/></svg>
       <span><span data-t="call_kcc"></span><br><small class="ltr">1800-180-1551</small></span>
@@ -194,6 +220,28 @@
     <ul id="histList" class="histList"></ul>
     <p id="histEmpty" class="empty" data-t="hist_empty" hidden></p>
     <button id="histClear" class="btn" type="button"><svg><use href="#i-trash"/></svg><span data-t="hist_clear"></span></button>
+  </section>
+
+  <!-- Phase 10 Part C (post hoc): fields, on this phone only -->
+  <section id="s-fields" class="screen" hidden>
+    <h2 data-t="f_title"></h2>
+    <ul id="fieldList" class="histList"></ul>
+    <form id="fieldForm" class="card fieldForm">
+      <h3 data-t="f_add"></h3>
+      <label><span data-t="f_name"></span><input id="ffName" required maxlength="40"></label>
+      <label><span data-t="f_variety"></span><input id="ffVariety" maxlength="40"></label>
+      <label><span data-t="f_sowing"></span><input id="ffSowing" type="date"></label>
+      <button class="btn primary" type="submit"><span data-t="f_add"></span></button>
+    </form>
+  </section>
+
+  <section id="s-field" class="screen" hidden>
+    <h2 id="fdName"></h2>
+    <p id="fdMeta" class="note"></p>
+    <button id="fdStart" class="btn primary" type="button"><svg><use href="#i-camera"/></svg><span data-t="f_start"></span></button>
+    <ul id="fdScans" class="histList"></ul>
+    <p id="fdEmpty" class="empty" data-t="hist_empty" hidden></p>
+    <button id="fdRemove" class="btn" type="button"><svg><use href="#i-trash"/></svg><span data-t="hist_clear"></span></button>
   </section>
 
   <!-- about -->

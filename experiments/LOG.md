@@ -2041,3 +2041,416 @@ Run `experiments/20261121_225538_phase7_mendeley` (config `phase7_jic.yaml`), `r
   - `test_every_option_shown_has_an_explicit_dose_unit` passes, along with the other 12 app tests.
 - **Public repository:** the Phase 9 material was copied, and the same README fixes were applied to its own
   README. No co-author lines.
+- **Release builds (public repo, commit 0d1732f, started by hand because the docs-only push skips the path-filtered
+  workflows):** Android APK run 45373856048 succeeded, artifact `wheat-leaf-check-apk` 28.7 MB (zipped), debug-signed;
+  Pages run 45373863534 succeeded, site returns HTTP 200. Ready for the real-phone test.
+
+## 2026-11-24 — Phase 10 Part A (POST HOC): three-level output rule, fixed before the test run
+
+Adrija: Phase 10 (reliability and field assessment), fast mode, stop after each part; every change after
+`final-v1` is labelled post hoc; gold is used for nothing.
+- **What changes:** only the mapping from final-v1's uncertainty score (photometric TTA spread) to the output.
+  Gate, models, severity and score are unchanged.
+- **Rule** (`configs/experiments/phase10_three_level.yaml`, `src/uncertainty/three_level.py`), fitted on
+  gate-passed corrupted validation photos (the pool the frozen 3.04 threshold came from):
+  - reliable: score <= t1 = the largest val score whose reliable set has <= 20% unreliable estimates
+    (shift > 3.64, the Phase 6 definition). Card: severity + range + one action.
+  - provisional: t1 < score <= t2 = final-v1's frozen 90% threshold (4.90). Card: range + "scan more leaves".
+  - unreliable: score > t2. Card: no number, no advice, contact KVK / Kisan Call Centre.
+  - Range: estimate +/- the 80th percentile of the val shift in the same tier (a photo-quality range, not an error
+    bar against expert ratings).
+- **Routine decisions:**
+  - Reliable at medium/high maps to "contact KVK / Kisan Call Centre", not "spray": the main card has only the four
+    actions Adrija listed, and products move to the collapsible panel.
+  - 20% target: val exploration showed the old answered set (score <= 3.04) has 24% unreliable estimates;
+    20% is a round, stricter target. t2 reuses an existing frozen val threshold instead of adding a new parameter.
+  - Val finding before test: the score ranks severity shift well but not 4-level flips (val flip rate about 0.25
+    at every coverage), so fewer flips among numbered answers is not expected; the like-for-like measures are the
+    referral rate and wrong-side advice per 100 photos.
+- Metrics fixed now: referral rate, numbered share, 4-level and treatment-side flips among numbered answers,
+  wrong-side advice per 100 corrupted photos, card-action change vs the clean photo, range coverage; bootstrap
+  95% CIs over images. Debug run (20 images per split) checked for errors only.
+
+## 2026-11-24 — Phase 10 Part A (POST HOC) result: three-level output, single test run; app card
+
+Run `experiments/20261124_215344_phase10_three_level` (commit `7775e4d`, tag `phase10a-prereg`), table
+`report/tables/three_level.md`. Fitted on val: t1 = 1.90, t2 = 4.90; range +/- 3.6 points (reliable), +/- 8.5
+(provisional). Val shares: reliable 66%, provisional 24%, unreliable 10%.
+- **Test, corrupted photos (n = 6050), old (final-v1) vs new:**
+  - retake 44% / 44% (gate unchanged);
+  - referral 11% / 6% (difference -7 to -4 points, 95% CI);
+  - provisional (new) 12%;
+  - number + action given 45% / 38%.
+- **Flips among numbered answers:** 4-level 0.27 / 0.27; treatment-side 0.11 / 0.10. No improvement, as the
+  val check predicted.
+- **Wrong-side advice per 100 corrupted photos:** 5.1 / 4.0 (difference -1.8 to -0.6). False spray-side 2.3 / 1.6.
+- **Clean test photos:** referral 22% / 12%, provisional 21%, numbered 70% / 60%.
+- **Range coverage on test:** reliable 84% (target 80%, mean width 4.9 points); provisional 74% (width 16.2).
+- Colour cast is still the worst case (wrong-side advice 16.4 / 14.7 per 100); this is Part B's colour-cast check.
+- **Re-render without recomputation:** the table's CI format was fixed ("-7--4%" became "-7% to -4%") with
+  `--report-only` from the saved metrics.
+- **App (routine decisions):**
+  - `threeLevel()` in `pipeline.js` mirrors `three_level.new_output`, and a test checks them against each other.
+  - final-v1's `action` is kept, so parity is unaffected.
+  - The card has two blocks, "What the photo shows" (tier, gauge with range band, level scale only when
+    reliable) and "What to do" (one action).
+  - Products sit in a collapsed `<details>` panel "Official product information (not yet expert-verified)",
+    only for reliable medium/high results. "Listen" reads the products only when the panel is open.
+  - History saves severity only for reliable scans, and the range for provisional ones.
+  - Gate failure or no leaf gives "retake in natural light".
+  - 12 new phrases × 22 languages as machine drafts (review sheet now has 96 phrases). New colour token
+    `--o-provisional` #755500 (white text 6.9:1).
+- **Browser finding:** the same photo and tap gave different tiers across runs. Cause: the screenshot script
+  measured the photo's position during the screen animation, so the tap moved about 4 px. The pipeline is
+  deterministic: 3 identical runs once the script waits. Fixed in `ui_three_level.py`.
+  - The leaf finder is tap-sensitive. On the septoria example with combined corruption level 3, a tap
+    5 px (1% of height) lower changed severity from 7.6% to 1.1% and the score from 6.4 to 3.2.
+    Not measured systematically; recorded as a limitation and a candidate check (tap jitter).
+- Screenshots: `report/figures/app/three_level/` (old final-v1 card kept as `00_`). Tests: 385 passed.
+
+## 2026-11-25 — Phase 10 Part A2/A3 and Part B colour cast: rules fixed before test (POST HOC)
+
+**A2 tap jitter and consensus (rule tagged `phase10a2-prereg`; no test records exist yet).**
+- **Measurement (`src/mobile/tap_jitter.py`):** app pipeline (SegFormer INT8 and EfficientSAM-Ti INT8), photos
+  capped at 2048 px. Each image gets the automatic click plus 5 simulated user taps drawn uniformly in a disc of
+  3% of the short side, seeded by image name. Each tap is scored with one point (before) and with consensus
+  (after).
+- **Consensus:** the tap plus 4 points 2% away (right, down, left, up), each with the frozen leaf rule. The leaf
+  is the strict-majority vote over the 5 points. D = 1 − mean IoU of the 5 leaves with the majority leaf.
+- **Routine choices:** the radii (3% user, 2% consensus) and N = 5. Reason: a fingertip on a 6" phone covers
+  about 2–3% of the photo's short side.
+- **Val (78 images, 77 pass the gate):**
+  - Taps moving > 3.64 points from the auto-tap estimate: 6.0% with one point, 4.2% with consensus.
+  - Mean distance from the auto-tap estimate: 1.65 → 1.18 points. Mean SD across taps: 1.32 → 1.14.
+  - D quantiles: median 0.008, 90th percentile 0.24, 95th percentile 0.38.
+- **Rule (configs/experiments/phase10_tap_consensus.yaml, demo/tap_policy.json):**
+  - d1 = 0.142: the smallest val D whose tail is ≥ 20% tap-unreliable. D > d1 caps the tier at provisional.
+  - d2 = 0.378: the val 95th percentile. D > d2 gives "tap the middle of the leaf".
+  - Part A tiers unchanged.
+- The test report (`python -m src.mobile.tap_consensus test`) gives before/after: SD, distance, share of taps
+  moved > 3.64, and the share of images whose level, card or treatment side changes across taps. Bootstrap over
+  images.
+
+**A3 wording per failed check (machine drafts in all 23 languages).**
+- 5 new phrases: act_hold_still, act_brighter, act_avoid_sun, act_closer, act_in_app_camera. Colour cast reuses
+  act_retake_light; "tap the middle" reuses tap_leaf.
+- **Mapping:**
+  - sharpness → hold still
+  - luma low, clip_low, noise → brighter light
+  - luma high, clip_high → avoid sun or shine
+  - min_side → move closer
+  - blockiness → in-app camera
+  - cast → natural daylight
+- **Order when several checks fail:** min_side, sharpness, blockiness, cast, clip_high, luma_high, clip_low,
+  luma_low, noise.
+- **Routine choice:** noise maps to "brighter light". Reason: phone sensor noise is mostly a low-light symptom.
+- **Known duplication:** the existing r_blurred reason text can repeat "Hold the phone still"; left as is.
+- Phrase-count test bound raised from 100 to 130 (now 101 phrases).
+
+**B colour-cast detector (rule tagged `phase10b-cast-prereg`; no test rows exist yet).**
+- **Why a new check:** the Phase 6 `cast` feature cannot see casts on leaf photos. On val, 0% of colour-cast
+  level 5 photos exceed the clean maximum, because green leaves are channel-imbalanced by themselves.
+- **Detector (`src/uncertainty/colour_cast.py`):** 12 colour statistics in linear light on the gate's 512 px
+  photo, ignoring clipped and dark pixels:
+  - channel-mean log R/G and B/G
+  - the same for the brightest 5% of pixels
+  - the same for the gradients (gray-edge)
+  - per-pixel log-ratio percentiles
+- **Training:** standardised MLP with one hidden layer of 16, alpha 0.01, on PlantSeg TRAIN: clean photos vs the
+  Phase 4 cast at levels 1–5.
+- **Model choice (exploration logged honestly):** grouped 5-fold CV on train over 3 feature sets × logistic /
+  boosted trees / MLP. Base features + MLP had the best train out-of-fold catch (0.71 at level 5). Val numbers
+  were also printed during this exploration, so val is not a clean check of the model choice.
+- **Threshold:** 0.980, the 98% quantile of the clean train photos' out-of-fold probability (target 2% false
+  retake).
+- **Val (check only):** clean false retake 1/78. Catch by level 3% / 10% / 27% / 51% / 63%.
+- **Val dry run of the test code:**
+  - colour-cast wrong-side advice per 100: 21.5 → 10.3
+  - all-corrupted retake: 41% → 45%
+- The test stage runs once (`colour_cast_eval test` then `report`). It reports:
+  - clean false retake, overall and per disease
+  - catch per level
+  - retakes added on the other corruptions
+  - the Part A colour-cast row with the check in the gate
+- **Limitation:** synthetic white-balance gains only, not real phone casts.
+
+## 2026-11-25 — Phase 10 Part A2 result on test (POST HOC; single run of the tagged rule)
+
+`report/tables/tap_consensus.md`. 121 test images, 5 simulated taps each, app pipeline.
+
+- **Severity steadier with consensus (before / after, 95% CI of the difference):**
+  - SD across taps: 0.91 / 0.66 points (−0.46 to −0.09).
+  - Distance from the auto-tap estimate: 0.87 / 0.58 (−0.52 to −0.13).
+  - Taps moved > 3.64 points: 5% / 3%.
+  - Images whose level changes across taps: 12% / 7%.
+- **Against the plan: the card changes across taps more often, 12% / 30% (+11 to +26 points).**
+  - Treatment side among numbered taps: 0% / 0%.
+  - Card shares, before → after: provisional 25% → 38%, tap the middle 0% → 5%, monitor 47% → 31%.
+- **Diagnostic (post-test exploration on the same records, not a new rule):** card change is:
+  - 9% with consensus and no D rule
+  - 19% with d2 only
+  - 23% with d1 only
+  - 30% with both
+- **Cause:** D is measured per tap, so neighbouring taps land on either side of d1 and d2. Test D > d1 for 24% of
+  taps; D > d2 for 5%.
+- **Decision for Adrija:**
+  - keep the tagged rule;
+  - or keep consensus without the D rule, as a post-test change, labelled;
+  - or replace D per tap with a per-photo signal (needs a new val fit and a new test).
+- The app currently implements the tagged rule.
+- **Speed (laptop, contended):** wait after the tap 244 → 1148 ms on 1 thread, 154 → 612 ms on 4 threads. Not
+  measured on a phone.
+
+## 2026-11-25 — Phase 10 Part B Stage A: rule fixed before test (POST HOC; tag `phase10b-stagea-prereg`)
+
+- **Records (`src/mobile/field_records.py`, run 20261125_101944_field_records):** app pipeline with the automatic
+  click and tap consensus, photos capped at 2048 px.
+  - PlantSeg train 372 and val 78.
+  - Bangladesh healthy originals 250, split 60/20/20 by near-duplicate group: train 149, val 52, test 49. The
+    Bangladesh test rows were computed in the same run but are not read by the fit.
+- **Near duplicates (`report/tables/stage_a_near_duplicates.md`):**
+  - 4 pairs inside Bangladesh, none split across train/val/test.
+  - 0 pairs between Bangladesh and JIC, Mendeley or PlantSeg.
+- **Model (`src/uncertainty/stage_a.py`):** logistic regression, class-balanced, C = 1 chosen by grouped CV log
+  loss.
+  - Inputs: 10 leaf features plus a one-hot of the colour-rule group. A healthy photo gives one row per rule.
+  - `leaf_share` is left out because it mostly reflects framing, and framing differs between datasets.
+- **Threshold:** 0.215 (val). It keeps 96% of PlantSeg val diseased leaves; the target was 95%, fixed before the
+  fit.
+- **Val healthy leaves still passing:** rust 42%, necrotic 46%, mildew 29%. Stage A is a weak filter; this is
+  reported as is.
+- **App output when below the threshold:** "No clear disease seen on this leaf" (no number, no products), placed
+  after the gate, the colour cast and tap-the-middle.
+- **Test, run once:**
+  - False spray-side advice per 100 healthy leaves, per rule, before and after: Bangladesh test (same source as
+    the negatives), Mendeley healthy (NOT independent), JIC healthy (second use).
+  - True detections per disease: PlantSeg test, Mendeley and JIC diseased.
+  - "Before" uses the tagged A2 tap rule and the colour-cast check.
+
+## 2026-11-26 — Phase 10 Part A2 v1 judged failed; A2-v2 rule fixed on val before test (POST HOC, second attempt)
+
+**Decisions (Adrija, 2026-11-26):**
+- The tagged A2 rule (`phase10a2-prereg`) is reported as **failed**: card changes across taps went from 12% to 30%
+  on test. It is not shipped.
+- One redesign attempt (A2-v2), fitted on val only, test set reused and labelled so. No further attempts after
+  this one, whatever the result.
+- Ship rule, decided before val: the app uses v2 only if, on val, it has fewer card changes than no consensus and
+  no more wrong-side advice. Otherwise the app reverts to no consensus.
+
+**A2-v2 rule (`configs/experiments/phase10_tap_consensus_v2.yaml`, `src/mobile/tap_consensus_v2.py`):**
+- Leaf: consensus at the tap, as in v1. No per-tap D rule.
+- Whole-photo check: D_photo is the consensus disagreement at the automatic click (Phase 4 rule on the app's
+  SegFormer region). It depends only on the photo. D_photo > e caps the card at provisional.
+- "Tap the middle" is dropped. Reason: a photo-level signal does not change when the farmer taps again, so a
+  retap request could not help.
+- e uses v1's d1 recipe: the smallest val D_photo whose user taps are ≥ 20% tap-unreliable.
+- Wrong-side advice (defined before val): a numbered card whose treatment side differs from the single-point
+  auto-click estimate's side, counted per 100 user taps.
+- Same tap records as v1 (`20261124_223502_tap_jitter_val`, `20261125_101502_tap_jitter_test`); no new runs.
+
+**Val fit (run `tap_consensus_v2_fit`, 77 gate-passed images):** e = 0.115.
+
+| val | no consensus | v2 |
+|---|---:|---:|
+| card changes across taps | 7.8% | 2.6% |
+| wrong-side advice per 100 taps | 1.82 | 1.56 |
+| severity SD across taps | 1.32 | 1.14 |
+| images flagged by the photo check | – | 17% |
+| provisional share of taps | 26% | 36% |
+
+- **Ship rule met on val, so the app gets v2.** The test run (once) is reported as is.
+- **Routine choices:**
+  - One photo-level threshold, not two, for the reason above.
+  - Reference for wrong-side advice is the single-point auto-click estimate, because it is the same for both methods.
+
+## 2026-11-25 — Phase 10 Part B colour-cast check: result on test (POST HOC; single run of the tagged rule)
+
+Logged on 2026-11-26; the run itself was on 2026-11-25 (`20261125_101450_colour_cast_test`, tag
+`phase10b-cast-prereg`). Table: `report/tables/colour_cast.md`. 121 test images.
+
+- **Clean photos sent back by the cast check:** 3%. Per disease:
+  - leaf rust 11%
+  - bacterial leaf streak 6%
+  - powdery mildew 4%
+  - stripe rust 2%
+  - septoria 0%
+- **Catch by colour-cast level 1–5:** 3% / 16% / 31% / 49% / 60%. Val was 3 / 10 / 27 / 51 / 63.
+- **Retakes on the other corruptions:** +1 to +3 points each; clean total retake 7% → 11%.
+- **Part A output with the check in the gate:**
+  - colour-cast wrong-side advice per 100: 14.7 → 6.9
+  - all-corrupted wrong-side advice per 100: 4.0 → 3.1
+  - clean reliable numbers: 60% → 56%
+- **Limitations:**
+  - About 40% of level-5 casts still pass.
+  - Leaf rust photos are sent back more often (11% clean), plausibly because orange pustules look like a warm cast.
+  - Synthetic casts only.
+- **App:** the check is in `analysePhoto` (retake with "natural daylight"). The JS/Python parity test passes.
+
+## 2026-11-26 — Phase 10 Part A2-v2 result on test (POST HOC, second attempt; TEST SET REUSED; single run)
+
+Run `tap_consensus_v2_test`, tag `phase10a2v2-prereg`. Table: `report/tables/tap_consensus_v2.md`. 112 of 121
+test images pass the gate. This is not an independent check: the same test records were used for v1.
+
+| test | no consensus | v2 | diff (95% CI) |
+|---|---:|---:|---|
+| card changes across taps | 12% | 6% | −11 to −2 points |
+| wrong-side advice per 100 taps | 0.0 | 0.0 | 0 |
+| severity SD across taps | 0.91 | 0.66 | −0.46 to −0.09 |
+| level changes across taps | 12% | 7% | −9 to −1 points |
+| images flagged by the photo check | – | 24% | |
+| provisional share of taps | 25% | 44% | |
+
+- **Conclusion:** steadier card and severity across taps, with no increase in wrong-side advice. The cost is many
+  more provisional cards. Test flags 24% of images, against 17% on val.
+- Shipped to the app per the val ship rule, decided before the test.
+- **No further A2 attempts** (Adrija).
+
+**App port:**
+- `autoClick` (8-connected components plus exact Euclidean distance transform) runs in stage 1, before the tap,
+  with 5 decoder calls at the automatic click.
+- `threeLevel` caps the card at provisional when D_photo > photo_e. The v1 d1/d2 rule is removed.
+- The exporter reads `demo/tap_policy_v2.json` and includes `tap_consensus` only if `ship` is true.
+- **Parity checks:**
+  - `autoClick` equals Python `click_from_region` on 41 random regions (test).
+  - On 20 parity photos in Node, the click agreed within a few px on 19 of 20. One photo picked a different
+    largest component because of the known small region-mask porting difference. The photo flag agreed on 18 of 20.
+- **Stage-1 time:** the photo check added 0.9–3.3 s (1 thread, laptop busy with the records run; not a phone
+  number). `computeMs` and `stage1Ms` now include it.
+
+**Bug fixed (existed before this session):** `worker.js` did not post `disagreement` or `credible` to the UI.
+- So the v1 D rule and the Stage A check were computed but never reached the card.
+- The Python evaluations were not affected; only the app UI was.
+- It now posts `photoDisagreement` and `credible`.
+
+## 2026-11-26 — Phase 10 Part C: field scan, adaptive sampling, history (POST HOC; SIMULATION)
+
+Spec (Adrija, 2026-11-24; copied here from the session notes, because it was not in the repo):
+- Field records: name, variety, sowing date (optional).
+- Multi-leaf scan (3–10 leaves) and a field summary: incidence, median, spread, confidence.
+- Adaptive sampling: "scan 2 more leaves" only when the field estimate is too uncertain.
+- History per field: change since the last scan and a progression rate in points per day.
+- Adaptive vs fixed sampling evaluated in a clearly labelled simulation from test images grouped by disease.
+
+**Rules (`configs/experiments/phase10_field_scan.yaml`, committed before any simulation number):**
+- Per leaf: the shipped app card.
+  - Retake, tap the middle and unreliable leaves are not counted.
+  - "No clear disease" counts as 0.
+- Field summary: incidence, median, IQR, and an 80% order-statistic interval for the median built from the
+  leaves' range ends.
+- Confident = the interval lies on one side of the 5% spray boundary.
+- Adaptive sampling: 3 leaves, then +2 while not confident, at most 10.
+- Progression is shown only when both scans are confident and at least 1 day apart.
+
+**Routine choices:**
+- Coverage 0.80, to match the Part A ranges.
+- Step of 2, to match the existing "scan 2 or 3 more leaves" wording.
+- Simulation truth = the result of scanning every leaf. It measures sampling error, which is the question here,
+  and is not an error against expert ratings.
+
+**Simulation design:** fields mix one disease's PlantSeg leaves with Bangladesh healthy leaves at incidence
+0.25–1.0, 2000 fields per cell. Val is the check; test is reported (`report/tables/field_scan.md`).
+
+| test (mean over 20 cells) | scans | wrong-side field decision | abs. error of the median |
+|---|---:|---:|---:|
+| adaptive | 11.4 | 11.7% | 3.07 |
+| fixed 3 | 3.6 | 19.4% | 5.52 |
+| fixed 5 | 6.0 | 15.7% | 3.97 |
+| fixed 10 | 11.9 | 12.4% | 2.62 |
+
+- Val gave the same picture: adaptive 9.5 scans and 12.9% wrong side; fixed 10 gave 14.8%.
+- **Result against the plan's intent:**
+  - Adaptive sampling does not save scans. It ends "still not sure after 10 leaves" in 76% of test fields
+    (66% on val).
+  - Its accuracy is about that of fixed 10.
+  - Cause: the per-leaf ranges (±3.6 reliable, ±8.5 provisional, and A2-v2 makes 44% of leaves provisional)
+    are wide compared with the 5% boundary, so the field interval rarely clears it.
+  - Even confident field results are on the wrong side 11% of the time; these are mostly cells whose true
+    median lies near 5%.
+- Rules were not changed after seeing val or test. **Decision for Adrija** (checkpoint c).
+
+**App (`app/web/js/field.js`, parity test with `src/mobile/field_scan.py`):**
+- Fields screen (name, variety, sowing date) and field-scan mode. The disease is kept after the first leaf.
+- A field box on each result shows leaves counted, the summary and the next step.
+- Field history shows the change since the last scan and points per day.
+- Data is stored on the phone (localStorage).
+- 17 phrases × 23 languages; non-English text is machine drafts.
+- UI walk-through (`app/parity/ui_field_scan.py`, demo photo, not test images; screenshots in
+  `report/figures/app/field_scan/`): no page errors.
+  - Both walk-through scans ended "still not sure after 10 leaves", because every leaf was provisional, so the
+    progression line never appeared in the UI. It is covered by unit and parity tests only.
+- **Fixed during the walk-through:**
+  - field screens are now re-rendered on a language change
+  - history lines no longer run together
+  - English "1 leaves" wording
+- **Test-only workaround:** headless Chromium's fake camera fails late, and the app's fallback then left the photo
+  screens. The live camera is turned off in that test. On a real phone the camera works; not re-checked on a
+  device.
+- "Delete all scans" on a field deletes the field itself (reused phrase). Left as is.
+
+## 2026-11-28 — Phase 10 decisions (Adrija); app field scan changed to a fixed 5-leaf scan (POST-TEST CHANGE)
+
+**Decisions (Adrija, 2026-11-28):**
+- **Tap consensus v2:** stays in the app as shipped. Report the trade-off: card changes across taps 12% → 6%,
+  provisional cards 25% → 44% (test, reused).
+- **Adaptive field sampling:** reported as a **negative result**. It does not save scans, because the per-leaf ranges
+  are wide around the 5% placeholder spray boundary (2026-11-26 entry).
+- **App field scan:** replaced by a fixed 5-leaf scan, labelled as a post-test change with **no accuracy claim**.
+- **Stage A:** the JIC part of the test records run is restarted. The Stage A test runs once when it finishes and is
+  reported with A2-v2. After that, Phase 10 is closed.
+
+**App rule (`configs/experiments/phase10_field_scan.yaml` `app_rule`, `src/mobile/field_scan.py` `app_*`,
+`app/web/js/field.js`):**
+- 5 counted leaves; retake, tap the middle and unreliable leaves are still not counted.
+- Shown in this order: "k of n leaves show disease", then the median severity and the leaves' range (min–max).
+- Field action (PLACEHOLDER): median ≥ 5% → contact KVK; median below 5% but at least one leaf ≥ 5% → scan again in a
+  few days; otherwise → monitor.
+  - Routine choice: "scan again" is used when the leaves disagree about the boundary, because one leaf past it is
+    an early warning but not a field-level spray signal.
+- The history change line is shown for complete scans at least 1 day apart. The confidence condition was dropped,
+  because the fixed scan has no field interval.
+- The simulation code and `report/tables/field_scan.md` are unchanged. The simulation does not test this rule.
+- Strings: `f_progress` and `f_summary` rewritten, `f_again` added, `f_more` removed, in all 23 languages. Non-English
+  text is still machine drafts. `f_uncertain` is kept only for scans saved by the adaptive version.
+- Tests: JS/Python parity of the new rule; unit tests for the app rule. Full suite: 410 passed.
+- UI walk-through re-run (demo photo, not test images): no page errors; each scan stops at 5 leaves. The
+  change-since-last-scan line now appears in the UI (−2.3 points over 7 days on the demo leaves). "Monitor" and
+  "scan again" did not occur on the demo leaves, so they are covered by tests only.
+
+**Stage A records run restarted (routine):**
+- `--threads` option added to `src.mobile.field_records` (default 4, unchanged). JIC was resumed at 2 threads
+  to save memory: 170 of 999 photos were already done, all lines valid.
+- Thread count can change ONNX results only at floating-point rounding level.
+- Command: `python -m src.mobile.field_records --sets jic --resume experiments/20261125_101944_field_records --threads 2`
+  (detached; log `experiments/field_records_test.log`).
+
+## 2026-11-28 — Phase 10 Part B Stage A result on test (POST HOC; tag `phase10b-stagea-prereg`; single run)
+
+- **Records:** JIC finished (999 of 999, no duplicate names) in run `20261125_101944_field_records`, after the
+  2-thread resume.
+- **Test:** `python -m src.uncertainty.stage_a test --records experiments/20261125_101944_field_records`, run once,
+  commit `a708393`. `src/uncertainty/stage_a.py` and the policy were unchanged since the tag.
+  Table: `report/tables/stage_a.md`.
+
+**False spray-side advice per 100 healthy leaves** (all rules), before → after:
+
+| healthy set | before → after |
+|---|---|
+| Bangladesh test | 1.4 → 1.4 |
+| Mendeley | 0.7 → 0.7 |
+| JIC | 1.9 → 1.9 |
+
+The result is the same for every colour rule.
+
+**Healthy leaves shown any number above 0:** Bangladesh 18 → 12%, Mendeley 14 → 10%, JIC 24 → 20%.
+
+**True detections lost:**
+- PlantSeg test 1 (mildew).
+- Mendeley 0.
+- JIC 28: mildew 60 → 52%, septoria 52 → 48%, stripe rust 2.
+
+**Conclusion:**
+- Negative for the main aim: Stage A does not reduce false spray-side advice.
+- It only hides some low numbers on healthy leaves, at a cost of mildew and septoria detections on JIC.
+- Contradicts the intent (checkpoint c). The app is unchanged, because no ship rule was set for Stage A; whether to
+  keep it is Adrija's decision.
+- Phase 10 is closed. Drafts, README and limitations were updated; the work was copied to the public repo.

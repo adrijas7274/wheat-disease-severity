@@ -1,0 +1,13 @@
+{
+ "tag": "phase10a (post hoc, after final-v1)",
+ "source_run": "experiments/20261124_215344_phase10_three_level",
+ "score": "photometric",
+ "t1": 1.9001993318432258,
+ "t2": 4.902495025310387,
+ "half_width": {
+  "reliable": 3.6377379738308737,
+  "provisional": 8.525430901311164
+ },
+ "range_quantile": 0.8,
+ "note": "reliable: score <= t1; provisional: t1 < score <= t2; unreliable: score > t2. Range = photo-quality range (val shift quantile), not an error bar against expert ratings."
+}
