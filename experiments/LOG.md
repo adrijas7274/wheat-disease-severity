@@ -2454,3 +2454,22 @@ The result is the same for every colour rule.
 - Contradicts the intent (checkpoint c). The app is unchanged, because no ship rule was set for Stage A; whether to
   keep it is Adrija's decision.
 - Phase 10 is closed. Drafts, README and limitations were updated; the work was copied to the public repo.
+
+## 2026-11-28 — Stage A removed from the app (Adrija)
+
+- **Decision:** remove Stage A from the app and go back to the tested "before" behaviour (Parts A, A2-v2 and the
+  colour-cast check). The result stays in the draft, README and limitations as a negative result: no reduction in
+  false spray-side advice, at a cost of 28 of 877 diseased JIC detections.
+- **Code:**
+  - The exporter no longer writes `stage_a` to `app/web/policy.json` (67 lines removed).
+  - Removed from the app JS: `stageAFeatures`, `stageAProbability`, the `credible` field, and the "no clear
+    disease" card tier in `threeLevel`, `cardFor`, the worker and `field.js`.
+  - The `no_clear_disease` phrase stays in `strings.json` but is unused.
+  - The Python Stage A code, `demo/stage_a_policy.json` and the field-scan simulation are unchanged: they produced
+    the reported results.
+- **Tests:**
+  - The JS/Python Stage A parity test is replaced by `test_stage_a_not_in_app`: no policy block, no code path, and a
+    leftover `credible: false` no longer hides the number.
+  - Full suite: 410 passed. UI walk-through: no page errors.
+- **5-leaf rule:** kept as chosen. It is marked everywhere as using the placeholder 5% threshold, pending agronomist
+  review.

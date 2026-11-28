@@ -537,7 +537,6 @@ export function threeLevel(result, policy) {
   // Phase 10 A2-v2 (POST HOC, second attempt): one whole-photo check, D at the automatic click > photo_e caps
   // the tier at provisional. There is no per-tap D rule and no "tap the middle" from D.
   const tc = policy.tap_consensus, D = result.photoDisagreement;
-  if (result.credible === false) return { tier: "none_found", action: "no_clear_disease", range: null };
   let tier = s <= t.t1 ? "reliable" : "provisional";
   if (tc && D !== null && D !== undefined && D > tc.photo_e) tier = "provisional";
   const h = t.half_width[tier];
@@ -724,52 +723,10 @@ export async function finishAnalysis(st, disease, click, runtime, policy, opts =
   const level = severity !== null ? severityLevel(severity, policy.severity_thresholds) : null;
   const decision = level ? policy.decision_mapping[level] : null;
   const action = decideAction(failed, r.spread, policy.uncertainty_threshold, severity);
-  let credible = null;
-  if (policy.stage_a && !opts.finalV1) {
-    const f = stageAFeatures(img, leaf, region, st.prob, st.smallW, st.smallH, severity, r.spread, policy);
-    credible = stageAProbability(f, group, policy.stage_a) > policy.stage_a.threshold;
-  }
   t.end = Date.now();
   return { action, severity, level, decision, uncertainty: r.spread, disagreement, photoDisagreement: st.photoDisagreement ?? null,
-           autoTap: st.autoTap ?? null, credible, failed, features, click: c,
+           autoTap: st.autoTap ?? null, failed, features, click: c,
            region, leaf, lesion: r.lesion, image: img, timing: t };
-}
-
-// --------------------------------------------------------------------------------------- Phase 10 B Stage A
-
-/** src.mobile.field_records.stage_a_features (without leaf_share, which Stage A does not use). */
-export function stageAFeatures(img, leaf, region, prob, smallW, smallH, severity, sprd, policy) {
-  const n = img.width * img.height;
-  let nl = 0, inter = 0, green = 0, yellow = 0, sat = 0, val = 0;
-  const d = img.data;
-  for (let i = 0; i < n; i++) {
-    if (!leaf[i]) continue;
-    nl++;
-    if (region[i]) inter++;
-    const hsv = hsvPixel(d[3 * i], d[3 * i + 1], d[3 * i + 2]);
-    if (inRange(hsv, policy.green_hsv)) green++;
-    if (inRange(hsv, policy.yellow_hsv)) yellow++;
-    sat += hsv[1]; val += hsv[2];
-  }
-  const small = resizeNearest(leaf, img.width, img.height, smallW, smallH);
-  const ps = [];
-  for (let i = 0; i < small.length; i++) if (small[i]) ps.push(prob[i]);
-  if (!ps.length) ps.push(0);
-  const sev = severity !== null && Number.isFinite(severity) ? severity : 0;
-  const m = Math.max(nl, 1);
-  return {
-    region_in_leaf: nl ? inter / nl : 0, prob_mean: ps.reduce((a, b) => a + b, 0) / ps.length, prob_p90: quantiles(ps, [0.9])[0],
-    severity: sev, log_severity: Math.log1p(sev), spread: Number.isFinite(sprd) ? sprd : 0,
-    green_share: nl ? green / m : 0, yellow_share: nl ? yellow / m : 0, sat_mean: nl ? sat / m / 255 : 0, val_mean: nl ? val / m / 255 : 0,
-  };
-}
-
-/** Stage A probability (src.uncertainty.stage_a.probability): logistic regression on features + group one-hot. */
-export function stageAProbability(feats, group, sa) {
-  const x = [...sa.features.map((f) => feats[f]), ...sa.groups.map((g) => (g === group ? 1 : 0))];
-  let z = sa.intercept;
-  for (let j = 0; j < x.length; j++) z += sa.coef[j] * (x[j] - sa.mean[j]) / sa.scale[j];
-  return 1 / (1 + Math.exp(-z));
 }
 
 /** Compute time of one photo (the 10 s rule): stage 1 plus stage 2, without the time the farmer spends choosing. */

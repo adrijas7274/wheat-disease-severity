@@ -30,7 +30,6 @@ def build(config_path: str = "configs/config.yaml", policy_path: str = "demo/fin
     three = json.loads(Path(three_level_path).read_text(encoding="utf-8"))
     tap = json.loads(Path(tap_path).read_text(encoding="utf-8"))
     cast = json.loads(Path(cast_path).read_text(encoding="utf-8"))
-    stage_a = json.loads(Path("demo/stage_a_policy.json").read_text(encoding="utf-8")) if Path("demo/stage_a_policy.json").exists() else None
     from src.uncertainty import colour_cast as cc
     model_dir = OUT.parent / "models"
     return {
@@ -62,8 +61,8 @@ def build(config_path: str = "configs/config.yaml", policy_path: str = "demo/fin
         **({"tap_consensus": {k: tap[k] for k in ("tag", "consensus_radius", "photo_e")}} if tap.get("ship") else {}),
         "colour_cast": {k: cast[k] for k in ("tag", "names", "mean", "scale", "w1", "b1", "w2", "b2", "threshold")}
                        | {"eps": cc.EPS, "dark": cc.DARK, "clip": cc.CLIP},
-        **({"stage_a": {k: stage_a[k] for k in ("tag", "features", "groups", "mean", "scale", "coef", "intercept", "threshold")}}
-           if stage_a else {}),
+        # Stage A ("disease present?") is NOT exported: removed from the app on 2026-11-28 after its single test run
+        # showed no reduction in false spray-side advice (report/tables/stage_a.md, a negative result).
     }
 
 

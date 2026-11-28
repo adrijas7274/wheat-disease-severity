@@ -49,6 +49,7 @@ pools:
 # and is reported as a negative result). Not part of the rules above and NOT evaluated: no accuracy claim.
 # The app scans a fixed number of counted leaves and shows: "k of n leaves show disease", then the median severity
 # and the leaves' range (min-max). Action (PLACEHOLDER): median >= spray boundary -> contact KVK; median below but
-# some leaf >= boundary -> scan again in a few days; else monitor. History change shown for complete scans >= 1 day apart.
+# some leaf >= boundary -> scan again in a few days; else monitor. The boundary is the PLACEHOLDER 5% threshold,
+# pending agronomist review. History change shown for complete scans >= 1 day apart.
 app_rule:
   n_leaves: 5

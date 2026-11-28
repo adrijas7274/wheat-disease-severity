@@ -135,8 +135,9 @@ treated as diseased.
 - The test thus repeats what val suggested ("a weak filter"). Stage A does not solve the healthy-leaf false-alarm
   problem.
 
-**App.** Stage A stays in the app as implemented before the test; no ship rule was set for it, and nothing was
-changed after the test.
+**App (Adrija, 2026-11-28).** Stage A was **removed from the app** after the test. The app is back to the tested
+"before" behaviour: Parts A, A2-v2 and the colour-cast check, without Stage A. The result is kept here as a
+negative result: no reduction in false spray-side advice, at a cost of 28 of 877 diseased JIC detections.
 
 **Limitations.**
 - The negatives come from one healthy-leaf source (Bangladesh).
@@ -186,7 +187,7 @@ changed after the test.
 - Adaptive sampling was removed from the app after the test simulation. The app now scans a fixed 5 counted leaves.
 - The summary shows incidence first ("3 of 5 leaves show disease"), then the median severity and the leaves' range
   (lowest to highest).
-- The actions are limited to three (PLACEHOLDERS):
+- The actions are limited to three. They use the PLACEHOLDER 5% threshold, pending agronomist review:
   - median at or above 5% → contact KVK
   - median below 5% but at least one leaf at or above it → scan again in a few days
   - otherwise → monitor
@@ -209,8 +210,8 @@ changed after the test.
   (test reused after the failed v1).
 - **Colour-cast check (Part B):** catches 49–60% of strong casts at a 3% clean retake rate; the largest
   improvement in wrong-side advice in this phase.
-- **Stage A (Part B):** no change in false spray-side advice on healthy leaves. A negative result for its
-  main aim.
+- **Stage A (Part B):** no change in false spray-side advice on healthy leaves, and 28 of 877 JIC detections
+  lost. A negative result; removed from the app.
 - **Adaptive field sampling (Part C):** saves no scans. A negative result; the app uses a fixed 5-leaf scan,
   a post-test change with no accuracy claim.
 - **Overall limitations:**

@@ -70,7 +70,6 @@ export function outcomeFor(result, adv) {
 export function cardFor(tl, level, sides = []) {
   if (tl.tier === "retake" && tl.action === "tap_middle") return { action: tl.action, msg: "tap_leaf", colour: "retake", icon: "retake" };
   if (tl.tier === "retake") return { action: tl.action, msg: retakeAction(sides), colour: "retake", icon: "retake" };
-  if (tl.tier === "none_found") return { action: tl.action, msg: "no_clear_disease", colour: "no_action", icon: "monitor" };
   if (tl.tier === "unreliable") return { action: tl.action, msg: "act_contact", colour: "consult", icon: "consult" };
   if (tl.tier === "provisional") return { action: tl.action, msg: "act_scan_more", colour: "provisional", icon: "provisional" };
   if (tl.action === "contact_kvk") return { action: tl.action, msg: "act_contact", colour: level === "high" ? "treat_urgently" : "treat", icon: "consult" };

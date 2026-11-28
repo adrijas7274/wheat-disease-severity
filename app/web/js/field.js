@@ -4,7 +4,7 @@
 
 export const KEY = "wheat-app-fields";
 export const RULE = { n_leaves: 5 };
-const COUNTED = ["reliable", "provisional", "none_found"];
+const COUNTED = ["reliable", "provisional"];
 
 // ------------------------------------------------------------------------------------------------ pure
 // POST-TEST CHANGE (2026-11-28): a fixed 5-leaf scan replaces adaptive sampling, which the test simulation showed
@@ -13,7 +13,6 @@ const COUNTED = ["reliable", "provisional", "none_found"];
 /** A counted leaf from a threeLevel() result, or null if the leaf is not counted (retake, tap, unreliable). */
 export function leafEntry(tl, severity) {
   if (!COUNTED.includes(tl.tier)) return null;
-  if (tl.tier === "none_found") return { tier: tl.tier, severity: 0, lo: 0, hi: 0 };
   return { tier: tl.tier, severity, lo: tl.range[0], hi: tl.range[1] };
 }
 

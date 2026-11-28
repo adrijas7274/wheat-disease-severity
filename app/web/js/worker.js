@@ -85,7 +85,7 @@ async function tap(msg) {
   const t = r.timing;
   postMessage({
     type: "result", id: msg.id, action: r.action, severity: r.severity, level: r.level, decision: r.decision,
-    uncertainty: r.uncertainty, photoDisagreement: r.photoDisagreement, credible: r.credible, failed: r.failed, sides: failedSides(r.failed, r.features, policy.gate_ranges), width: r.image.width, height: r.image.height,
+    uncertainty: r.uncertainty, photoDisagreement: r.photoDisagreement, failed: r.failed, sides: failedSides(r.failed, r.features, policy.gate_ranges), width: r.image.width, height: r.image.height,
     leaf: r.leaf, lesion: r.lesion, computeMs: computeMs(t),
     ms: { gate: t.gate - t.start, region: t.region - t.gate, encoder: t.encoder - t.region, decoder: t.decoder - t.tap,
           colour: t.end - t.decoder },

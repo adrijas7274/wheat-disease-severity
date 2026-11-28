@@ -458,37 +458,21 @@ def test_auto_click_matches_python(tmp_path):
     assert out == [list(click_from_region(r, s)) for r, s in zip(regions, shapes)]
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
-def test_stage_a_matches_python(tmp_path):
-    from src.mobile.field_records import stage_a_features
-    from src.uncertainty import stage_a as sa
-
+def test_stage_a_not_in_app():
+    """Stage A was removed from the app on 2026-11-28 (negative test result): no policy block, no code path."""
     policy = json.loads((ROOT / "app/web/policy.json").read_text(encoding="utf-8"))
-    if "stage_a" not in policy:
-        pytest.skip("no Stage A policy exported")
-    rng = np.random.default_rng(7)
-    h, w, sh, sw = 120, 160, 60, 80
-    img = np.clip(rng.normal([90, 140, 60], 40, (h, w, 3)), 0, 255).astype(np.uint8)
-    leaf = np.zeros((h, w), bool); leaf[20:100, 30:140] = True
-    region = rng.random((h, w)) < 0.2
-    prob = rng.random((sh, sw)).astype(np.float32)
-    for k, a in {"img": img, "leaf": leaf.astype(np.uint8), "region": region.astype(np.uint8)}.items():
-        (tmp_path / f"{k}.bin").write_bytes(a.tobytes())
-    (tmp_path / "prob.bin").write_bytes(prob.tobytes())
-    out = _node(f"""
-    import {{ readFileSync }} from 'node:fs';
-    import {{ stageAFeatures, stageAProbability }} from './app/web/js/pipeline.js';
-    const policy = JSON.parse(readFileSync('app/web/policy.json', 'utf8'));
-    const rd = (k) => new Uint8Array(readFileSync({json.dumps(str(tmp_path))} + '/' + k + '.bin'));
-    const pb = readFileSync({json.dumps(str(tmp_path))} + '/prob.bin');
-    const prob = new Float32Array(pb.buffer, pb.byteOffset, pb.length / 4);
-    const f = stageAFeatures({{ width: {w}, height: {h}, data: rd('img') }}, rd('leaf'), rd('region'), prob, {sw}, {sh}, 7.5, 2.0, policy);
-    console.log(JSON.stringify({{ f, p: stageAProbability(f, 'rust', policy.stage_a) }}));
-    """)
-    f = stage_a_features(img, leaf, region, prob, 7.5, 2.0, policy)
-    for k in sa.FEATURES:
-        assert abs(f[k] - out["f"][k]) < 1e-5, k
-    assert abs(sa.probability(sa.vector(f, "rust"), policy["stage_a"]) - out["p"]) < 1e-6
+    assert "stage_a" not in policy
+    for f in ("pipeline.js", "advice.js", "app.js", "worker.js", "field.js"):
+        js = (ROOT / "app/web/js" / f).read_text(encoding="utf-8")
+        assert "stageA" not in js and "none_found" not in js and "credible" not in js, f
+    if shutil.which("node"):
+        out = _node("""
+        import { readFileSync } from 'node:fs';
+        import { threeLevel } from './app/web/js/pipeline.js';
+        const policy = JSON.parse(readFileSync('app/web/policy.json', 'utf8'));
+        console.log(JSON.stringify(threeLevel({ action: 'answer', severity: 12, uncertainty: 0.5, photoDisagreement: 0, credible: false }, policy)));
+        """)
+        assert out["tier"] == "reliable"   # a leftover "credible: false" no longer hides the number
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

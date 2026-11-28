@@ -35,7 +35,7 @@ const ICONS = {
   // provisional: several leaves (scan more)
   provisional: '<svg viewBox="0 0 24 24"><path d="M4 20C4 11 9 6 16 5c0 8-4 13-12 15z"/><path d="M11 21c0-6 3-10 9-11 0 6-3 10-9 11z"/></svg>',
 };
-const TIER_COLOUR = { reliable: "no_action", provisional: "provisional", unreliable: "consult", retake: "retake", none_found: "no_action" };
+const TIER_COLOUR = { reliable: "no_action", provisional: "provisional", unreliable: "consult", retake: "retake" };
 const REASONS = { sharpness: "r_blurred", noise: "r_noisy", luma: "r_exposure", clip_high: "r_bright", clip_low: "r_dark",
                   blockiness: "r_compressed", min_side: "r_small", cast: "r_cast" };
 
@@ -436,7 +436,7 @@ function renderResult() {
   $("cardIcon").innerHTML = ICONS[card.icon];
   const msg = i18n.t(card.msg);
   $("cardMsg").textContent = msg;
-  const tierText = tl.tier === "retake" || tl.tier === "none_found" ? "" : i18n.t(`tier_${tl.tier}`);
+  const tierText = tl.tier === "retake" ? "" : i18n.t(`tier_${tl.tier}`);
   $("tierBadge").textContent = tierText;
   $("tierBadge").hidden = !tierText;
 

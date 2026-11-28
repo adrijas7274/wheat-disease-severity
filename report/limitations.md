@@ -398,9 +398,11 @@ Results: `report/tables/robustness.md`. In addition to the points above:
     before and after).
   - It costs 28 of 877 JIC diseased detections, mostly mildew and septoria.
   - The negatives come from a single healthy-leaf source.
+  - It was removed from the app on 2026-11-28, so the healthy-leaf false-alarm problem remains open in the app.
 - **Field scan:**
   - Adaptive sampling saved no scans in the simulation.
   - The app's fixed 5-leaf scan and its three actions were chosen after the simulation and are not evaluated.
+    They use the placeholder 5% threshold, pending agronomist review.
   - The simulation models sampling error only, not real fields or farmers' choice of leaves.
 - **Simulated taps.** Tap jitter is simulated; no real farmers' taps were recorded.
 

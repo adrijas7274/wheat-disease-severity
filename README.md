@@ -184,7 +184,7 @@ Draft: `report/draft/phase10_reliability.md`. Each rule was fixed on train/val b
 | three-level card (reliable / provisional / unreliable) | referrals 11% → 6% (corrupted); wrong-side advice 5.1 → 4.0 per 100 | in the app |
 | tap consensus v2 | card changes across taps 12% → 6%; provisional cards 25% → 44% (test reused) | in the app |
 | colour-cast check | catches 49–60% of strong casts; 3% of clean photos sent back | in the app |
-| Stage A "disease present?" check | false spray-side advice on healthy leaves **unchanged** (JIC 1.9 → 1.9 per 100); 28 JIC detections lost | negative result; still in the app |
+| Stage A "disease present?" check | false spray-side advice on healthy leaves **unchanged** (JIC 1.9 → 1.9 per 100); 28 JIC detections lost | negative result; removed from the app |
 | adaptive field sampling | saves no scans (11.4 vs 11.9 for fixed 10; simulation) | negative result; replaced by a fixed 5-leaf scan |
 
 ## The phone app (offline, 23 languages)
@@ -220,7 +220,8 @@ on the phone, with no internet after the first load. Source: `app/`; design toke
   - Scan history, kept on the phone only, with a trend chart per disease.
   - **Field scan:** fields with name, variety and sowing date; a fixed 5-leaf scan. The summary shows
     incidence first ("3 of 5 leaves show disease"), then the median severity and range, and one of three
-    placeholder actions: monitor, scan again in a few days, or contact KVK. The history shows the change
+    actions: monitor, scan again in a few days, or contact KVK. These use the placeholder 5% threshold,
+    pending agronomist review. The history shows the change
     since the last scan. This rule was chosen after the field-sampling simulation and has no accuracy claim.
 - **Spray advice:**
   - Shown only when the photo passed the quality gate and the uncertainty check, and the level is medium or high.
@@ -298,7 +299,7 @@ on the phone, with no internet after the first load. Source: `app/`; design toke
   speed and memory on a low-end phone are unmeasured. The APK is debug-signed, for testing only.
 - **Post-hoc Phase 10 additions.** All were designed after final-v1. The tap-consensus v2 test reused the test set
   after v1 failed. Taps and fields are simulated. Stage A does not reduce false spray-side advice on healthy
-  leaves. Adaptive sampling saved no scans, and the fixed 5-leaf field scan that replaced it is not evaluated.
+  leaves, and it cost 28 of 877 diseased JIC detections, so it was removed from the app. Adaptive sampling saved no scans, and the fixed 5-leaf field scan that replaced it is not evaluated.
 - One region model and one training seed. External sets have image-level labels only.
 
 ## Run it yourself
